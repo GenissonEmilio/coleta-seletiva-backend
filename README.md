@@ -93,10 +93,14 @@ tabelas, utilizadas pelas migrações do Flyway.
 | `SPRING_DATASOURCE_USERNAME` | Usuário do banco |
 | `SPRING_DATASOURCE_PASSWORD` | Senha do usuário |
 | `JWT_SECRET` | Chave de assinatura com pelo menos 32 bytes UTF-8. Vazia gera chave temporária |
+| `APP_CORS_ALLOWED_ORIGINS` | Origens permitidas para acesso à API pelo navegador, separadas por vírgula. O padrão é `http://localhost:8081,http://127.0.0.1:8081` |
 | `APP_ADMIN_EMAIL` | E-mail da primeira conta administrativa, configurado junto com sua senha |
 | `APP_ADMIN_PASSWORD` | Senha inicial do administrador. Contas existentes mantêm sua senha |
 | `DEMO_PASSWORD` | Senha dos atores fictícios, usada somente no perfil demo |
 
+Se o Expo Web rodar em outro endereço, configure `APP_CORS_ALLOWED_ORIGINS` com
+o esquema, o host e a porta de cada origem, sem caminhos ou curingas. O navegador
+envia o token no cabeçalho `Authorization: Bearer <token>`.
 
 Exemplo no Linux/macOS:
 

@@ -1,9 +1,12 @@
 package br.edu.ifs.web1.coletaseletiva.config;
 
+import static org.springframework.security.config.Customizer.withDefaults;
+
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -16,6 +19,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -27,6 +31,8 @@ import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
@@ -63,8 +69,32 @@ public class SegurancaConfig {
     }
 
     @Bean
+    UrlBasedCorsConfigurationSource corsConfigurationSource(
+            @Value("${APP_CORS_ALLOWED_ORIGINS:http://localhost:8081,http://127.0.0.1:8081}") String origensConfiguradas) {
+        var origens = Arrays.stream(origensConfiguradas.split(","))
+                .map(String::strip)
+                .filter(origem -> !origem.isEmpty())
+                .toList();
+        if (origens.stream().anyMatch(origem -> origem.contains("*"))) {
+            throw new IllegalArgumentException("APP_CORS_ALLOWED_ORIGINS aceita somente origens sem curingas.");
+        }
+
+        var cors = new CorsConfiguration();
+        cors.setAllowedOrigins(origens);
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
+        cors.setExposedHeaders(List.of(HttpHeaders.LOCATION));
+        cors.setAllowCredentials(false);
+
+        var configuracoes = new UrlBasedCorsConfigurationSource();
+        configuracoes.registerCorsConfiguration("/api/**", cors);
+        return configuracoes;
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ContextoService contextos, ObjectMapper json) throws Exception {
         http.csrf(csrf -> csrf.disable())
+                .cors(withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(form -> form.disable()).httpBasic(basic -> basic.disable())
                 .authorizeHttpRequests(auth -> auth

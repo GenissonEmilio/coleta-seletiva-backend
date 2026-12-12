@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class AutenticacaoIntegracaoTest {
     private static final String SENHA = "Senha de teste 123!";
+    private static final String ORIGEM_EXPO_WEB = "http://localhost:8081";
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
@@ -40,6 +42,52 @@ class AutenticacaoIntegracaoTest {
         mvc.perform(get("/api/v1/publico/materiais")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/contexto").header("X-Ator-Tipo", "ADMINISTRADOR").header("X-Ator-Id", 1))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.codigo").value("NAO_AUTENTICADO"));
+    }
+
+    @Test
+    void preflightDoExpoWebPermiteCabecalhosDaRequisicaoSemCookie() throws Exception {
+        for (String origem : new String[]{ORIGEM_EXPO_WEB, "http://127.0.0.1:8081"}) {
+            mvc.perform(options("/api/v1/contexto")
+                            .header(HttpHeaders.ORIGIN, origem)
+                            .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                            .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type,accept"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origem))
+                    .andExpect(result -> assertThat(result.getResponse().getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS))
+                            .isNotNull().matches("authorization,\\s*content-type,\\s*accept"))
+                    .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS));
+        }
+    }
+
+    @Test
+    void rejeitaPreflightDeOrigemForaDaLista() throws Exception {
+        mvc.perform(options("/api/v1/contexto")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:8082")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    @Test
+    void origemPermitidaRecebeCorsMesmoQuandoFaltaAutenticacao() throws Exception {
+        mvc.perform(get("/api/v1/contexto").header(HttpHeaders.ORIGIN, ORIGEM_EXPO_WEB))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ORIGEM_EXPO_WEB))
+                .andExpect(jsonPath("$.codigo").value("NAO_AUTENTICADO"));
+    }
+
+    @Test
+    void bearerFuncionaComOrigemPermitidaESemOrigem() throws Exception {
+        String token = cadastrar("cors@teste.exemplo.org");
+        mvc.perform(get("/api/v1/contexto").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(HttpHeaders.ORIGIN, ORIGEM_EXPO_WEB))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ORIGEM_EXPO_WEB))
+                .andExpect(jsonPath("$.tipo").value("MORADOR"));
+        mvc.perform(get("/api/v1/contexto").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
     }
 
     @Test
