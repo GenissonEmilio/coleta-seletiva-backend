@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -28,6 +29,7 @@ import br.edu.ifs.web1.coletaseletiva.exception.GlobalExceptionHandler;
 import br.edu.ifs.web1.coletaseletiva.services.endereco.EnderecoService;
 
 @WebMvcTest(controllers = EnderecoController.class)
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
 class EnderecoControllerTest {
 
@@ -39,6 +41,15 @@ class EnderecoControllerTest {
 
     @MockitoBean
     EnderecoService enderecoService;
+
+    @MockitoBean
+    br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoService contextoService;
+
+    @BeforeEach
+    void contextoAdmin() {
+        when(contextoService.resolver()).thenReturn(new br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoAtor(
+                br.edu.ifs.web1.coletaseletiva.services.contexto.TipoAtor.ADMINISTRADOR, null, "Administrador", java.util.Set.of()));
+    }
 
     @Test
     void cadastroValidoRetorna201ComLocationEAceitaSemNumeroAusente() throws Exception {

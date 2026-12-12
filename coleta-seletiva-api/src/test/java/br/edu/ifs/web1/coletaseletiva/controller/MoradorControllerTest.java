@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -22,6 +23,7 @@ import br.edu.ifs.web1.coletaseletiva.exception.RegraNegocioException;
 import br.edu.ifs.web1.coletaseletiva.services.morador.MoradorService;
 
 @WebMvcTest(controllers = MoradorController.class)
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
 class MoradorControllerTest {
 
@@ -34,6 +36,15 @@ class MoradorControllerTest {
 
     @MockitoBean
     MoradorService moradorService;
+
+    @MockitoBean
+    br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoService contextoService;
+
+    @BeforeEach
+    void contextoAdmin() {
+        when(contextoService.resolver()).thenReturn(new br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoAtor(
+                br.edu.ifs.web1.coletaseletiva.services.contexto.TipoAtor.ADMINISTRADOR, null, "Administrador", java.util.Set.of()));
+    }
 
     @Test
     void cadastroValidoRetorna201ComLocation() throws Exception {

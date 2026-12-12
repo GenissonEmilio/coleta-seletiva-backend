@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class OperadorIntegracaoTest {
+class OperadorIntegracaoTest extends AutenticacaoTesteSupport {
 
     private static final String ANA = "{\"nome\":\"Ana Operadora\",\"email\":\"ana@exemplo.org\"}";
     private static final String BRUNO = "{\"nome\":\"Bruno Operador\",\"email\":\"bruno@exemplo.org\"}";
@@ -38,7 +38,7 @@ class OperadorIntegracaoTest {
 
     @Test
     void administradorCadastraConsultaEAtualizaOperador() throws Exception {
-        String criado = mvc.perform(comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
+        String criado = performAdmin(mvc, comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Ana Operadora\",\"email\":\"  ANA@Exemplo.org \"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
@@ -48,25 +48,25 @@ class OperadorIntegracaoTest {
                 .andReturn().getResponse().getContentAsString();
         long id = idDe(criado);
 
-        mvc.perform(comoAdmin(put("/api/v1/operadores/" + id)).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, comoAdmin(put("/api/v1/operadores/" + id)).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Ana Souza\",\"email\":\"ana@exemplo.org\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Ana Souza"));
-        mvc.perform(comoAdmin(get("/api/v1/operadores")))
+        performAdmin(mvc, comoAdmin(get("/api/v1/operadores")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1));
-        mvc.perform(comoAdmin(get("/api/v1/operadores/999999"))).andExpect(status().isNotFound());
+        performAdmin(mvc, comoAdmin(get("/api/v1/operadores/999999"))).andExpect(status().isNotFound());
     }
 
     @Test
     void emailRepetidoEEntradaInvalidaSaoRejeitados() throws Exception {
         cadastrarOperador(ANA);
 
-        mvc.perform(comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Outra Ana\",\"email\":\"ANA@exemplo.org\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("DUPLICIDADE"));
-        mvc.perform(comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"\",\"email\":\"sem-arroba\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("ENTRADA_INVALIDA"));
@@ -78,16 +78,16 @@ class OperadorIntegracaoTest {
         long pontoA = cadastrarPonto("Ecoponto A");
         long pontoB = cadastrarPonto("Ecoponto B");
 
-        mvc.perform(comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
+        performAdmin(mvc, comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
                 .andExpect(status().isCreated());
-        mvc.perform(comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
+        performAdmin(mvc, comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
                 .andExpect(status().isOk());
-        mvc.perform(comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoB)))
+        performAdmin(mvc, comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoB)))
                 .andExpect(status().isCreated());
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM operador_ponto WHERE operador_id = ?", Long.class, ana))
                 .isEqualTo(2);
-        mvc.perform(comoAdmin(get("/api/v1/operadores/" + ana)))
+        performAdmin(mvc, comoAdmin(get("/api/v1/operadores/" + ana)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pontos.length()").value(2))
                 .andExpect(jsonPath("$.pontos[0].id").value(pontoA))
@@ -99,30 +99,26 @@ class OperadorIntegracaoTest {
     void desvincularRemoveEVinculoOuPontoInexistenteResponde404() throws Exception {
         long ana = cadastrarOperador(ANA);
         long pontoA = cadastrarPonto("Ecoponto A");
-        mvc.perform(comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
+        performAdmin(mvc, comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
                 .andExpect(status().isCreated());
 
-        mvc.perform(comoAdmin(delete("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
+        performAdmin(mvc, comoAdmin(delete("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
                 .andExpect(status().isNoContent());
-        mvc.perform(comoAdmin(delete("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
+        performAdmin(mvc, comoAdmin(delete("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
                 .andExpect(status().isNotFound());
-        mvc.perform(comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/999999")))
+        performAdmin(mvc, comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/999999")))
                 .andExpect(status().isNotFound());
-        mvc.perform(comoAdmin(get("/api/v1/operadores/" + ana))).andExpect(jsonPath("$.pontos").isEmpty());
+        performAdmin(mvc, comoAdmin(get("/api/v1/operadores/" + ana))).andExpect(jsonPath("$.pontos").isEmpty());
     }
 
     @Test
-    void atorAusenteDesconhecidoOuDeTipoInvalidoResponde403() throws Exception {
-        mvc.perform(get("/api/v1/operadores"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.codigo").value("ACESSO_NEGADO"));
-        mvc.perform(get("/api/v1/contexto").header("X-Ator-Tipo", "OPERADOR").header("X-Ator-Id", "999999"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.codigo").value("ACESSO_NEGADO"));
-        mvc.perform(get("/api/v1/contexto").header("X-Ator-Tipo", "OPERADOR"))
-                .andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/contexto").header("X-Ator-Tipo", "GERENTE"))
-                .andExpect(status().isForbidden());
+    void headersDeAtorNaoAutenticamEContaAdminIgnoraTentativaDeTrocaDeContexto() throws Exception {
+        mvc.perform(get("/api/v1/operadores").header("X-Ator-Tipo", "ADMINISTRADOR"))
+                .andExpect(status().isUnauthorized());
+        performAdmin(mvc, get("/api/v1/contexto").header("X-Ator-Tipo", "OPERADOR").header("X-Ator-Id", "999999"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tipo").value("ADMINISTRADOR"));
+        performAdmin(mvc, get("/api/v1/contexto").header("X-Ator-Tipo", "GERENTE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tipo").value("ADMINISTRADOR"));
     }
 
     @Test
@@ -130,14 +126,14 @@ class OperadorIntegracaoTest {
         long ana = cadastrarOperador(ANA);
         long bruno = cadastrarOperador(BRUNO);
 
-        mvc.perform(comoOperador(get("/api/v1/operadores/" + ana), ana)).andExpect(status().isOk());
-        mvc.perform(comoOperador(get("/api/v1/operadores/" + bruno), ana))
+        performAdmin(mvc, comoOperador(get("/api/v1/operadores/" + ana), ana)).andExpect(status().isOk());
+        performAdmin(mvc, comoOperador(get("/api/v1/operadores/" + bruno), ana))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("ACESSO_NEGADO"));
-        mvc.perform(comoOperador(get("/api/v1/operadores"), ana)).andExpect(status().isForbidden());
-        mvc.perform(comoOperador(post("/api/v1/operadores"), ana).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, comoOperador(get("/api/v1/operadores"), ana)).andExpect(status().isForbidden());
+        performAdmin(mvc, comoOperador(post("/api/v1/operadores"), ana).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nome\":\"Carla\",\"email\":\"carla@exemplo.org\"}")).andExpect(status().isForbidden());
-        mvc.perform(comoOperador(put("/api/v1/operadores/" + ana + "/pontos/1"), ana))
+        performAdmin(mvc, comoOperador(put("/api/v1/operadores/" + ana + "/pontos/1"), ana))
                 .andExpect(status().isForbidden());
     }
 
@@ -145,20 +141,20 @@ class OperadorIntegracaoTest {
     void contextoDistingueOsTiposDeAtorEInformaOsPontosDoOperador() throws Exception {
         long ana = cadastrarOperador(ANA);
         long pontoA = cadastrarPonto("Ecoponto A");
-        mvc.perform(comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
+        performAdmin(mvc, comoAdmin(put("/api/v1/operadores/" + ana + "/pontos/" + pontoA)))
                 .andExpect(status().isCreated());
-        long maria = idDe(mvc.perform(post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
+        long maria = idDe(performAdmin(mvc, post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Maria Ficticia\",\"email\":\"maria@exemplo.com\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
 
-        mvc.perform(comoAdmin(get("/api/v1/contexto")))
+        performAdmin(mvc, comoAdmin(get("/api/v1/contexto")))
                 .andExpect(jsonPath("$.tipo").value("ADMINISTRADOR"))
                 .andExpect(jsonPath("$.id").doesNotExist());
-        mvc.perform(comoOperador(get("/api/v1/contexto"), ana))
+        performAdmin(mvc, comoOperador(get("/api/v1/contexto"), ana))
                 .andExpect(jsonPath("$.tipo").value("OPERADOR"))
                 .andExpect(jsonPath("$.nome").value("Ana Operadora"))
                 .andExpect(jsonPath("$.pontoIds[0]").value(pontoA));
-        mvc.perform(get("/api/v1/contexto").header("X-Ator-Tipo", "morador").header("X-Ator-Id", maria))
+        performAdmin(mvc, get("/api/v1/contexto").with(auth("MORADOR", maria)))
                 .andExpect(jsonPath("$.tipo").value("MORADOR"))
                 .andExpect(jsonPath("$.id").value(maria))
                 .andExpect(jsonPath("$.pontoIds").isEmpty());
@@ -166,21 +162,21 @@ class OperadorIntegracaoTest {
 
     @Test
     void rotaDeAtoresDemoNaoExisteForaDoPerfilDemo() throws Exception {
-        mvc.perform(get("/api/v1/demo/atores"))
+        performAdmin(mvc, get("/api/v1/demo/atores"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("ROTA_NAO_ENCONTRADA"));
     }
 
     private static MockHttpServletRequestBuilder comoAdmin(MockHttpServletRequestBuilder requisicao) {
-        return requisicao.header("X-Ator-Tipo", "ADMINISTRADOR");
+        return requisicao.with(auth("ADMINISTRADOR", null));
     }
 
     private static MockHttpServletRequestBuilder comoOperador(MockHttpServletRequestBuilder requisicao, long id) {
-        return requisicao.header("X-Ator-Tipo", "OPERADOR").header("X-Ator-Id", id);
+        return requisicao.with(auth("OPERADOR", id));
     }
 
     private long cadastrarOperador(String corpo) throws Exception {
-        return idDe(mvc.perform(comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
+        return idDe(performAdmin(mvc, comoAdmin(post("/api/v1/operadores")).contentType(MediaType.APPLICATION_JSON)
                 .content(corpo)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 
@@ -188,7 +184,7 @@ class OperadorIntegracaoTest {
         String corpo = "{\"nome\":\"" + nome + "\",\"logradouro\":\"Rua das Flores\",\"numero\":\"120\","
                 + "\"bairro\":\"Centro\",\"municipio\":\"Cidade Teste\",\"uf\":\"SE\",\"cep\":\"49000000\","
                 + "\"recolhimentoDomiciliar\":true}";
-        return idDe(mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(corpo))
+        return idDe(performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 

@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class SolicitacaoIntegracaoTest {
+class SolicitacaoIntegracaoTest extends AutenticacaoTesteSupport {
 
     private static final String AGENDAMENTO = "2026-11-12T12:00:00Z";
 
@@ -183,9 +183,9 @@ class SolicitacaoIntegracaoTest {
         criar(maria, corpo(enderecoDoJoao, ponto, item(vidro, "2")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("REGISTRO_NAO_ENCONTRADO"));
-        mvc.perform(post("/api/v1/solicitacoes").contentType(MediaType.APPLICATION_JSON).content(valido))
+        performAdmin(mvc, post("/api/v1/solicitacoes").contentType(MediaType.APPLICATION_JSON).content(valido))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/solicitacoes").header("X-Ator-Tipo", "ADMINISTRADOR")
+        performAdmin(mvc, post("/api/v1/solicitacoes").with(auth("ADMINISTRADOR", null))
                         .contentType(MediaType.APPLICATION_JSON).content(valido))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("ACESSO_NEGADO"));
@@ -198,9 +198,9 @@ class SolicitacaoIntegracaoTest {
         long id = idDe(criar(maria, corpo(enderecoDaMaria, ponto, item(vidro, "2.5")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
 
-        mvc.perform(put("/api/v1/moradores/" + maria + "/enderecos/" + enderecoDaMaria)
+        performAdmin(mvc, put("/api/v1/moradores/" + maria + "/enderecos/" + enderecoDaMaria)
                 .contentType(MediaType.APPLICATION_JSON).content(endereco("Avenida Nova"))).andExpect(status().isOk());
-        mvc.perform(put("/api/v1/materiais/" + vidro).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, put("/api/v1/materiais/" + vidro).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nome\":\"Vidro\",\"unidade\":\"LITRO\"}")).andExpect(status().isOk());
         entityManager.flush();
 
@@ -319,7 +319,7 @@ class SolicitacaoIntegracaoTest {
                 "{\"versao\":0,\"agendadaPara\":\"" + data + "\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("agendadaPara"));
-        mvc.perform(get("/api/v1/solicitacoes/" + id).header("X-Ator-Tipo", "MORADOR").header("X-Ator-Id", maria))
+        performAdmin(mvc, get("/api/v1/solicitacoes/" + id).with(auth("MORADOR", maria)))
                 .andExpect(jsonPath("$.situacao").value("SOLICITADA"))
                 .andExpect(jsonPath("$.versao").value(0))
                 .andExpect(jsonPath("$.historico.length()").value(1));
@@ -400,7 +400,7 @@ class SolicitacaoIntegracaoTest {
                 .andExpect(jsonPath("$.versao").value(4))
                 .andExpect(jsonPath("$.itens[0].quantidadeEfetiva").doesNotExist());
         acao(id, "inicio", "OPERADOR", operador, "{\"versao\":4}").andExpect(status().isOk());
-        mvc.perform(put("/api/v1/materiais/" + vidro).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, put("/api/v1/materiais/" + vidro).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nome\":\"Vidro\",\"unidade\":\"UNIDADE\"}")).andExpect(status().isOk());
 
         String itens = "[%s,%s]".formatted(itemEfetivo(garrafa, "0"), itemEfetivo(vidro, "2.25"));
@@ -417,8 +417,8 @@ class SolicitacaoIntegracaoTest {
         acao(id, "inicio", "OPERADOR", operador, "{\"versao\":6}")
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("TRANSICAO_INVALIDA"));
 
-        mvc.perform(get("/api/v1/solicitacoes/" + id + "/historico")
-                .header("X-Ator-Tipo", "MORADOR").header("X-Ator-Id", maria))
+        performAdmin(mvc, get("/api/v1/solicitacoes/" + id + "/historico")
+                .with(auth("MORADOR", maria)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(7))
                 .andExpect(jsonPath("$[1].agendamentoNovo").value(AGENDAMENTO))
@@ -532,18 +532,15 @@ class SolicitacaoIntegracaoTest {
     }
 
     private ResultActions acao(long id, String acao, String tipo, long ator, String corpo) throws Exception {
-        return mvc.perform(post("/api/v1/solicitacoes/" + id + "/" + acao).header("X-Ator-Tipo", tipo)
-                .header("X-Ator-Id", ator).contentType(MediaType.APPLICATION_JSON).content(corpo));
+        return performAdmin(mvc, post("/api/v1/solicitacoes/" + id + "/" + acao).with(auth(tipo, ator)).contentType(MediaType.APPLICATION_JSON).content(corpo));
     }
 
     private ResultActions criar(long morador, String corpo) throws Exception {
-        return mvc.perform(post("/api/v1/solicitacoes").header("X-Ator-Tipo", "MORADOR")
-                .header("X-Ator-Id", morador).contentType(MediaType.APPLICATION_JSON).content(corpo));
+        return performAdmin(mvc, post("/api/v1/solicitacoes").with(auth("MORADOR", morador)).contentType(MediaType.APPLICATION_JSON).content(corpo));
     }
 
     private ResultActions corrigir(long morador, long id, String corpo) throws Exception {
-        return mvc.perform(put("/api/v1/solicitacoes/" + id + "/dados").header("X-Ator-Tipo", "MORADOR")
-                .header("X-Ator-Id", morador).contentType(MediaType.APPLICATION_JSON).content(corpo));
+        return performAdmin(mvc, put("/api/v1/solicitacoes/" + id + "/dados").with(auth("MORADOR", morador)).contentType(MediaType.APPLICATION_JSON).content(corpo));
     }
 
     private static String corpo(long endereco, long ponto, String... itens) {
@@ -570,13 +567,13 @@ class SolicitacaoIntegracaoTest {
     }
 
     private long cadastrarMorador(String email) throws Exception {
-        return idDe(mvc.perform(post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
+        return idDe(performAdmin(mvc, post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Morador Ficticio\",\"email\":\"" + email + "\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 
     private long cadastrarEndereco(long morador, String logradouro) throws Exception {
-        return idDe(mvc.perform(post("/api/v1/moradores/" + morador + "/enderecos")
+        return idDe(performAdmin(mvc, post("/api/v1/moradores/" + morador + "/enderecos")
                         .contentType(MediaType.APPLICATION_JSON).content(endereco(logradouro)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
@@ -585,23 +582,23 @@ class SolicitacaoIntegracaoTest {
         String corpo = "{\"nome\":\"Ecoponto Centro\",\"logradouro\":\"Rua A\",\"numero\":\"1\","
                 + "\"bairro\":\"Centro\",\"municipio\":\"Cidade Teste\",\"uf\":\"SE\",\"cep\":\"49000000\","
                 + "\"recolhimentoDomiciliar\":" + domiciliar + "}";
-        return idDe(mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(corpo))
+        return idDe(performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 
     private long cadastrarMaterial(String nome, String unidade) throws Exception {
-        return idDe(mvc.perform(post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
+        return idDe(performAdmin(mvc, post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"" + nome + "\",\"unidade\":\"" + unidade + "\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 
     private void vincular(long ponto, long material, String corpo) throws Exception {
-        mvc.perform(put("/api/v1/pontos/" + ponto + "/materiais/" + material)
+        performAdmin(mvc, put("/api/v1/pontos/" + ponto + "/materiais/" + material)
                 .contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isCreated());
     }
 
     private void alterarSituacao(String caminho) throws Exception {
-        mvc.perform(patch(caminho + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch(caminho + "/situacao").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ativo\":false}")).andExpect(status().isOk());
     }
 

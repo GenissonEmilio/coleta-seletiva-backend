@@ -25,7 +25,7 @@ import br.edu.ifs.web1.coletaseletiva.model.SituacaoSolicitacao;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class IndicadorIntegracaoTest {
+class IndicadorIntegracaoTest extends AutenticacaoTesteSupport {
 
     private static final OffsetDateTime INICIO = OffsetDateTime.parse("2026-11-01T03:00:00Z");
     private static final OffsetDateTime FIM = OffsetDateTime.parse("2026-12-01T03:00:00Z");
@@ -50,7 +50,7 @@ class IndicadorIntegracaoTest {
         solicitacao(cenario, "AGENDADA", FIM, null);
         solicitacao(cenario, "CONCLUIDA", INICIO.minusDays(1), INICIO);
 
-        mvc.perform(noPeriodo(admin("solicitacoes")))
+        performAdmin(mvc, noPeriodo(admin("solicitacoes")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(6))
                 .andExpect(jsonPath("$[0].situacao").value("SOLICITADA"))
@@ -61,9 +61,9 @@ class IndicadorIntegracaoTest {
                 .andExpect(jsonPath("$[4].total").value(1))
                 .andExpect(jsonPath("$[5].situacao").value("CONCLUIDA"))
                 .andExpect(jsonPath("$[5].total").value(1));
-        mvc.perform(admin("solicitacoes").param("inicio", INICIO_COM_OFFSET))
+        performAdmin(mvc, admin("solicitacoes").param("inicio", INICIO_COM_OFFSET))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[1].total").value(2));
-        mvc.perform(admin("solicitacoes").param("fim", FIM_COM_OFFSET))
+        performAdmin(mvc, admin("solicitacoes").param("fim", FIM_COM_OFFSET))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[5].total").value(2));
     }
 
@@ -91,7 +91,7 @@ class IndicadorIntegracaoTest {
         }
         jdbc.update("UPDATE material SET ativo = false WHERE id = ?", papel);
 
-        mvc.perform(noPeriodo(admin("recolhimentos")))
+        performAdmin(mvc, noPeriodo(admin("recolhimentos")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(4))
                 .andExpect(jsonPath("$.content[0].nomeMaterial").value("Metal"))
@@ -117,13 +117,13 @@ class IndicadorIntegracaoTest {
         item(solicitacao(cenario, "CONCLUIDA", INICIO, INICIO), vidro, "KG", "3");
         item(solicitacao(cenario, "CONCLUIDA", INICIO, null), vidro, "UNIDADE", "7");
 
-        mvc.perform(admin("recolhimentos").param("size", "1"))
+        performAdmin(mvc, admin("recolhimentos").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].quantidadeEfetiva").value(5));
 
         item(solicitacao(cenario, "CONCLUIDA", INICIO, INICIO), vidro, "LITRO", "4");
-        mvc.perform(admin("recolhimentos").param("size", "1").param("page", "1"))
+        performAdmin(mvc, admin("recolhimentos").param("size", "1").param("page", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.totalPages").value(2))
@@ -133,10 +133,10 @@ class IndicadorIntegracaoTest {
 
     @Test
     void retornaSituacoesZeradasEPaginaVaziaSemDados() throws Exception {
-        mvc.perform(admin("solicitacoes")).andExpect(status().isOk())
+        performAdmin(mvc, admin("solicitacoes")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(6))
                 .andExpect(jsonPath("$[*].total", everyItem(is(0))));
-        mvc.perform(admin("recolhimentos")).andExpect(status().isOk())
+        performAdmin(mvc, admin("recolhimentos")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty())
                 .andExpect(jsonPath("$.totalElements").value(0));
     }
@@ -149,27 +149,27 @@ class IndicadorIntegracaoTest {
                 "INSERT INTO operador (nome, email) VALUES ('Operador de teste', 'operador.indicador@exemplo.com') RETURNING id",
                 Long.class);
         String caminho = "/api/v1/indicadores/" + relatorio;
-        mvc.perform(get(caminho)).andExpect(status().isForbidden());
-        mvc.perform(get(caminho).header("X-Ator-Tipo", "MORADOR").header("X-Ator-Id", cenario.morador()))
+        mvc.perform(get(caminho)).andExpect(status().isUnauthorized());
+        performAdmin(mvc, get(caminho).with(auth("MORADOR", cenario.morador())))
                 .andExpect(status().isForbidden());
-        mvc.perform(get(caminho).header("X-Ator-Tipo", "OPERADOR").header("X-Ator-Id", operador))
+        performAdmin(mvc, get(caminho).with(auth("OPERADOR", operador)))
                 .andExpect(status().isForbidden());
-        mvc.perform(admin(relatorio).param("inicio", INICIO_COM_OFFSET).param("fim", INICIO.toString()))
+        performAdmin(mvc, admin(relatorio).param("inicio", INICIO_COM_OFFSET).param("fim", INICIO.toString()))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errosCampos[0].campo").value("fim"));
-        mvc.perform(admin(relatorio).param("inicio", FIM_COM_OFFSET).param("fim", INICIO_COM_OFFSET))
+        performAdmin(mvc, admin(relatorio).param("inicio", FIM_COM_OFFSET).param("fim", INICIO_COM_OFFSET))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errosCampos[0].campo").value("fim"));
-        mvc.perform(admin(relatorio).param("inicio", "2026-11-01T00:00:00"))
+        performAdmin(mvc, admin(relatorio).param("inicio", "2026-11-01T00:00:00"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errosCampos[0].campo").value("inicio"));
     }
 
     @Test
     void aplicaLimiteDaPaginacaoDeRecolhimentos() throws Exception {
-        mvc.perform(admin("recolhimentos").param("size", "101"))
+        performAdmin(mvc, admin("recolhimentos").param("size", "101"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errosCampos[0].campo").value("size"));
     }
 
     private MockHttpServletRequestBuilder admin(String relatorio) {
-        return get("/api/v1/indicadores/" + relatorio).header("X-Ator-Tipo", "ADMINISTRADOR");
+        return get("/api/v1/indicadores/" + relatorio).with(auth("ADMINISTRADOR", null));
     }
 
     private MockHttpServletRequestBuilder noPeriodo(MockHttpServletRequestBuilder requisicao) {
@@ -216,7 +216,7 @@ class IndicadorIntegracaoTest {
     }
     @Test
     void recolhimentosRejeitamOrdenacaoExternaParaPreservarOrdemDaAgregacao() throws Exception {
-        mvc.perform(admin("recolhimentos").param("sort", "inexistente,asc"))
+        performAdmin(mvc, admin("recolhimentos").param("sort", "inexistente,asc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("sort"));
     }

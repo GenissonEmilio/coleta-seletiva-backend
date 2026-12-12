@@ -25,7 +25,7 @@ import br.edu.ifs.web1.coletaseletiva.repository.MoradorRepository;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class MoradorEnderecoIntegracaoTest {
+class MoradorEnderecoIntegracaoTest extends AutenticacaoTesteSupport {
 
     @Autowired
     MockMvc mvc;
@@ -37,7 +37,7 @@ class MoradorEnderecoIntegracaoTest {
     void cadastroValidoPersisteEPodeSerConsultado() throws Exception {
         long id = cadastrarMorador("maria@exemplo.com");
 
-        mvc.perform(get("/api/v1/moradores/" + id))
+        performAdmin(mvc, get("/api/v1/moradores/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("maria@exemplo.com"));
     }
@@ -46,7 +46,7 @@ class MoradorEnderecoIntegracaoTest {
     void emailRepetidoComCaixaEEspacosDiferentesConflita() throws Exception {
         cadastrarMorador("maria@exemplo.com");
 
-        mvc.perform(post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Outra Maria\",\"email\":\"  MARIA@Exemplo.com \"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("DUPLICIDADE"));
@@ -64,13 +64,13 @@ class MoradorEnderecoIntegracaoTest {
     void enderecoDeOutroMoradorNaoPodeSerAtualizado() throws Exception {
         long mariaId = cadastrarMorador("maria@exemplo.com");
         long joaoId = cadastrarMorador("joao@exemplo.com");
-        String resposta = mvc.perform(post("/api/v1/moradores/" + mariaId + "/enderecos")
+        String resposta = performAdmin(mvc, post("/api/v1/moradores/" + mariaId + "/enderecos")
                         .contentType(MediaType.APPLICATION_JSON).content(ENDERECO))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         long enderecoId = ((Number) JsonPath.read(resposta, "$.id")).longValue();
 
-        mvc.perform(put("/api/v1/moradores/" + joaoId + "/enderecos/" + enderecoId)
+        performAdmin(mvc, put("/api/v1/moradores/" + joaoId + "/enderecos/" + enderecoId)
                         .contentType(MediaType.APPLICATION_JSON).content(ENDERECO))
                 .andExpect(status().isNotFound());
     }
@@ -79,7 +79,7 @@ class MoradorEnderecoIntegracaoTest {
             + "\"municipio\":\"Cidade Teste\",\"uf\":\"SE\",\"cep\":\"49000000\"}";
 
     private long cadastrarMorador(String email) throws Exception {
-        String resposta = mvc.perform(post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
+        String resposta = performAdmin(mvc, post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Morador Teste\",\"email\":\"" + email + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();

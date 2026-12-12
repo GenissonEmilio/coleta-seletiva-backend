@@ -39,7 +39,7 @@ import br.edu.ifs.web1.coletaseletiva.services.material.MaterialService;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class MaterialIntegracaoTest {
+class MaterialIntegracaoTest extends AutenticacaoTesteSupport {
 
     @Autowired
     MockMvc mvc;
@@ -54,7 +54,7 @@ class MaterialIntegracaoTest {
     void cadastraEDetalhaUnidadeDescricaoEPreparo() throws Exception {
         long id = cadastrar(" Papel ", "KG");
 
-        mvc.perform(get("/api/v1/materiais/" + id))
+        performAdmin(mvc, get("/api/v1/materiais/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Papel"))
                 .andExpect(jsonPath("$.descricao").value("Material reciclável"))
@@ -66,7 +66,7 @@ class MaterialIntegracaoTest {
 
     @Test
     void aceitaCamposOpcionaisAusentes() throws Exception {
-        mvc.perform(post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Garrafas\",\"unidade\":\"UNIDADE\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.unidade").value("UNIDADE"))
@@ -78,7 +78,7 @@ class MaterialIntegracaoTest {
         long id = cadastrar("Papel", "KG");
         alterarSituacao(id, false);
 
-        mvc.perform(post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
                         .content(dados("  PAPEL  ", "LITRO")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("DUPLICIDADE"));
@@ -89,17 +89,17 @@ class MaterialIntegracaoTest {
         long papel = cadastrar("Papel", "KG");
         cadastrar("Vidro", "UNIDADE");
 
-        mvc.perform(put("/api/v1/materiais/" + papel).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, put("/api/v1/materiais/" + papel).contentType(MediaType.APPLICATION_JSON)
                         .content(dados("PAPEL", "LITRO")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unidade").value("LITRO"));
 
-        mvc.perform(put("/api/v1/materiais/" + papel).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, put("/api/v1/materiais/" + papel).contentType(MediaType.APPLICATION_JSON)
                         .content(dados(" vidro ", "UNIDADE")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("DUPLICIDADE"));
 
-        mvc.perform(get("/api/v1/materiais/" + papel))
+        performAdmin(mvc, get("/api/v1/materiais/" + papel))
                 .andExpect(jsonPath("$.nome").value("PAPEL"))
                 .andExpect(jsonPath("$.unidade").value("LITRO"));
     }
@@ -107,7 +107,7 @@ class MaterialIntegracaoTest {
     @ParameterizedTest
     @MethodSource("cadastrosInvalidos")
     void rejeitaCamposObrigatoriosNomeLongoEUnidadeForaDoCatalogo(String corpo) throws Exception {
-        mvc.perform(post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON).content(corpo))
+        performAdmin(mvc, post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("ENTRADA_INVALIDA"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM material", Long.class)).isZero();
@@ -131,20 +131,20 @@ class MaterialIntegracaoTest {
         cadastrar("Papel", "KG");
         alterarSituacao(aluminio, false);
 
-        mvc.perform(get("/api/v1/materiais").param("page", "0").param("size", "1"))
+        performAdmin(mvc, get("/api/v1/materiais").param("page", "0").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].nome").value("alumínio"))
                 .andExpect(jsonPath("$.totalElements").value(3));
-        mvc.perform(get("/api/v1/materiais").param("ativo", "true").param("page", "1").param("size", "1"))
+        performAdmin(mvc, get("/api/v1/materiais").param("ativo", "true").param("page", "1").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].nome").value("Zinco"))
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.totalPages").value(2));
-        mvc.perform(get("/api/v1/materiais").param("ativo", "false"))
+        performAdmin(mvc, get("/api/v1/materiais").param("ativo", "false"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(aluminio))
                 .andExpect(jsonPath("$.totalElements").value(1));
-        mvc.perform(get("/api/v1/materiais").param("page", "8"))
+        performAdmin(mvc, get("/api/v1/materiais").param("page", "8"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty())
                 .andExpect(jsonPath("$.totalElements").value(3));
@@ -152,13 +152,13 @@ class MaterialIntegracaoTest {
 
     @Test
     void rejeitaParametrosInvalidosComOCampoNoErro() throws Exception {
-        mvc.perform(get("/api/v1/materiais").param("size", "101"))
+        performAdmin(mvc, get("/api/v1/materiais").param("size", "101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("size"));
-        mvc.perform(get("/api/v1/materiais").param("page", "abc"))
+        performAdmin(mvc, get("/api/v1/materiais").param("page", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("page"));
-        mvc.perform(get("/api/v1/materiais").param("ativo", "talvez"))
+        performAdmin(mvc, get("/api/v1/materiais").param("ativo", "talvez"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("ativo"));
     }
@@ -167,7 +167,7 @@ class MaterialIntegracaoTest {
     @ValueSource(strings = {"{}", "{\"ativo\":null}"})
     void exigeSituacaoExplicitaSemInativarPorAcidente(String corpo) throws Exception {
         long id = cadastrar("Papel", "KG");
-        mvc.perform(patch("/api/v1/materiais/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON).content(corpo))
+        performAdmin(mvc, patch("/api/v1/materiais/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("ativo"));
         assertThat(materialService.buscar(id).ativo()).isTrue();
@@ -190,11 +190,11 @@ class MaterialIntegracaoTest {
 
     @Test
     void registroInexistenteResponde404() throws Exception {
-        mvc.perform(get("/api/v1/materiais/99999999")).andExpect(status().isNotFound());
-        mvc.perform(put("/api/v1/materiais/99999999").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, get("/api/v1/materiais/99999999")).andExpect(status().isNotFound());
+        performAdmin(mvc, put("/api/v1/materiais/99999999").contentType(MediaType.APPLICATION_JSON)
                         .content(dados("Papel", "KG")))
                 .andExpect(status().isNotFound());
-        mvc.perform(patch("/api/v1/materiais/99999999/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/materiais/99999999/situacao").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ativo\":false}"))
                 .andExpect(status().isNotFound());
         assertThatThrownBy(() -> materialService.buscarAtivoParaSolicitacao(99999999L))
@@ -214,7 +214,7 @@ class MaterialIntegracaoTest {
         long solicitacaoId = criarSolicitacaoComMaterial(materialId);
         alterarSituacao(materialId, false);
 
-        mvc.perform(put("/api/v1/materiais/" + materialId).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, put("/api/v1/materiais/" + materialId).contentType(MediaType.APPLICATION_JSON)
                         .content(dados("Papel atualizado", "UNIDADE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ativo").value(false))
@@ -226,7 +226,7 @@ class MaterialIntegracaoTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ponto_material WHERE material_id = ?",
                 Long.class, materialId)).isEqualTo(1);
 
-        mvc.perform(delete("/api/v1/materiais/" + materialId)).andExpect(status().isMethodNotAllowed());
+        performAdmin(mvc, delete("/api/v1/materiais/" + materialId)).andExpect(status().isMethodNotAllowed());
         assertThat(materialService.buscar(materialId).ativo()).isFalse();
     }
 
@@ -257,7 +257,7 @@ class MaterialIntegracaoTest {
     }
 
     private long cadastrar(String nome, String unidade) throws Exception {
-        String resposta = mvc.perform(post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
+        String resposta = performAdmin(mvc, post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON)
                         .content(dados(nome, unidade)))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
@@ -266,7 +266,7 @@ class MaterialIntegracaoTest {
     }
 
     private void alterarSituacao(long id, boolean ativo) throws Exception {
-        mvc.perform(patch("/api/v1/materiais/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/materiais/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ativo\":" + ativo + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ativo").value(ativo));
