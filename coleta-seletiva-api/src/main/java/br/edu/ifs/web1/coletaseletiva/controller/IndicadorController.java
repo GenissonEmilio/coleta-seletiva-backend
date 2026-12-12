@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.web.PageableDefault;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
@@ -51,7 +52,7 @@ public class IndicadorController {
             // Valida valores brutos: o resolver Pageable normaliza números fora do intervalo.
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @PageableDefault(size = 20) @ParameterObject Pageable pageable) {
         // A consulta agregada define sua ordem estável por material e unidade no banco.
         if (pageable.getSort().isSorted()) {
             throw new EntradaInvalidaException("sort", "esta consulta possui ordenação fixa por material e unidade");

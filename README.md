@@ -21,7 +21,7 @@ cd coleta-seletiva-api
 test -f .env || cp .env.example .env
 ```
 
-Em uma instalação nova, defina uma senha local no `.env` antes de subir o banco.
+Em uma instalação nova, defina a senha do PostgreSQL e `DEMO_PASSWORD` no `.env` antes de subir a API. A senha de demonstração precisa ter ao menos 8 caracteres.
 As credenciais devem coincidir com as do banco se o volume já estiver inicializado.
 
 ```bash
@@ -34,19 +34,35 @@ set +a
 
 O Compose disponibiliza o banco na porta local 5433. O Flyway aplica as
 migrações de `src/main/resources/db/migration` ao iniciar e o Hibernate valida o
-esquema. A API fica disponível na porta 8080. Em outro terminal, consulte os
-atores fictícios e teste o contexto administrativo:
+esquema. A API fica disponível na porta 8080. Com o perfil `demo` e `DEMO_PASSWORD`
+configurada, faça login no Swagger ou no Postman com um dos e-mails abaixo e a
+senha definida localmente.
 
-```bash
-curl --fail-with-body http://localhost:8080/api/v1/demo/atores
-curl --fail-with-body -H 'X-Ator-Tipo: ADMINISTRADOR' http://localhost:8080/api/v1/contexto
-```
+| E-mail | Perfil |
+| --- | --- |
+| `admin@demo.exemplo.org` | ADMINISTRADOR |
+| `maria@demo.exemplo.org` | MORADOR |
+| `ana@demo.exemplo.org` | OPERADOR do ponto A |
+| `bruno@demo.exemplo.org` | OPERADOR do ponto B |
 
-Para usar `MORADOR` ou `OPERADOR`, envie também `X-Ator-Id` com o `id`
-retornado para o ator escolhido. O contexto serve para demonstração local.
+`POST /api/v1/auth/login` recebe `{"email":"...","senha":"..."}` e devolve
+`token`, `tipo`, `expiraEm` e `contexto`. Copie o token para **Authorize**
+no Swagger ou **Authorization → Bearer Token** no Postman. As chamadas
+restritas usam `Authorization: Bearer <token>`. A consulta pública continua
+acessível por `/api/v1/publico/**`.
+
+Para criar uma conta própria de morador, use `POST /api/v1/auth/cadastro`
+com `nome`, `email`, `senha` e `telefone` opcional. O administrador pode
+vincular contas a cadastros existentes com `POST /api/v1/usuarios`.
+As permissões vêm da tabela `role`, vinculada a `usuario`, e são
+consultadas novamente a cada requisição autenticada.
+
 Para testar um reinício, encerre a aplicação com `Ctrl+C` e repita o comando
-do Maven mantendo o mesmo banco. Para parar o banco ao terminar, execute
-`docker compose down` na pasta da API. O volume do Compose é preservado.
+do Maven mantendo o mesmo banco. Configure `JWT_SECRET` com pelo menos 32
+bytes para reutilizar tokens entre reinícios. Sem essa variável, a API gera
+uma chave temporária e será necessário fazer login novamente.
+Para parar o banco ao terminar, execute `docker compose down` na pasta da API.
+
 
 ## Pré-requisitos
 
@@ -76,6 +92,11 @@ tabelas, utilizadas pelas migrações do Flyway.
 | `SPRING_DATASOURCE_URL` | URL de conexão JDBC com o PostgreSQL |
 | `SPRING_DATASOURCE_USERNAME` | Usuário do banco |
 | `SPRING_DATASOURCE_PASSWORD` | Senha do usuário |
+| `JWT_SECRET` | Chave de assinatura com pelo menos 32 bytes UTF-8. Vazia gera chave temporária |
+| `APP_ADMIN_EMAIL` | E-mail da primeira conta administrativa, configurado junto com sua senha |
+| `APP_ADMIN_PASSWORD` | Senha inicial do administrador. Contas existentes mantêm sua senha |
+| `DEMO_PASSWORD` | Senha dos atores fictícios, usada somente no perfil demo |
+
 
 Exemplo no Linux/macOS:
 
@@ -163,11 +184,27 @@ No Windows, substitua `./mvnw` por `.\mvnw.cmd`, mantendo os argumentos.
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 ```
 
-Com o perfil `demo`, a API cria uma vez um morador, dois pontos e dois operadores
-fictícios e habilita `GET /api/v1/demo/atores`, que lista os atores e seus ids.
-Para agir como um deles, envie os cabeçalhos `X-Ator-Tipo` e `X-Ator-Id`.
-Isso é simulação, não autenticação: use só em ambiente local. Detalhes em
-[Contexto de demonstração](docs/CONTRATO_API.md#operadores-e-contexto-de-demonstração-api-09).
+Com o perfil `demo`, a API cria cadastros fictícios e, quando
+`DEMO_PASSWORD` está preenchida, suas contas de acesso.
+`GET /api/v1/demo/atores` exige token de administrador e lista os atores e
+seus vínculos. Para trocar de perfil, faça login com outra conta.
+A migração V9 acrescenta contas e roles sem alterar os cadastros existentes.
+O administrador cria as contas vinculadas aos moradores e operadores anteriores.
+
+## Paginação e transações
+
+As listagens retornam `Page<DTO>` do Spring diretamente no controller.
+Os parâmetros são `page=0`, `size=20` e `sort` nos campos permitidos
+por cada endpoint. A resposta usa `number` para o número da página.
+Os defaults ficam em `@PageableDefault`/`@SortDefault` nos controllers e
+a ordenação e o recorte da página são executados no PostgreSQL.
+`size` aceita de 1 a 100 e valores inválidos retornam 400.
+
+As transações de escrita agrupam validações, alterações, locks e histórico.
+Consultas escalares usam diretamente os repositories. Leituras que convertem
+relacionamentos JPA usam `@Transactional(readOnly = true)` para carregar
+os dados dentro do serviço, com `spring.jpa.open-in-view=false`.
+
 
 ## Verificação antes do PR
 
@@ -177,13 +214,15 @@ Isso é simulação, não autenticação: use só em ambiente local. Detalhes em
 
 ## Documentação e evidências da primeira unidade
 
-- [OpenAPI versionado](docs/openapi.yaml) com exemplos HTTP capturados da API.
+- [OpenAPI versionado](docs/openapi.yaml) com esquemas atualizados e exemplos de requisição.
   Com o servidor rodando, consulte o Swagger UI em
   [localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) e a
   especificação gerada pelo SpringDoc em
   [localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs).
 - [Relatório da primeira unidade](docs/evidencias/api-18-entrega.md) com DER,
   decisões, roteiro de aceite, persistência e desempenho.
+- [Validação da autenticação e paginação](docs/evidencias/refatoracao-autenticacao-paginacao.md)
+  com o novo contrato, os testes e as medições após a refatoração.
 
 Com as APIs 13, 16 e 17 integradas, execute da raiz para gerar e medir a carga
 de 1.000 solicitações fictícias em um PostgreSQL descartável:

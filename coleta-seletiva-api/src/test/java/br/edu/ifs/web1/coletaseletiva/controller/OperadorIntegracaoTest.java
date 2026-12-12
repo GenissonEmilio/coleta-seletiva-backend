@@ -167,11 +167,11 @@ class OperadorIntegracaoTest extends AutenticacaoTesteSupport {
                 .andExpect(jsonPath("$.codigo").value("ROTA_NAO_ENCONTRADA"));
     }
 
-    private static MockHttpServletRequestBuilder comoAdmin(MockHttpServletRequestBuilder requisicao) {
+    private MockHttpServletRequestBuilder comoAdmin(MockHttpServletRequestBuilder requisicao) {
         return requisicao.with(auth("ADMINISTRADOR", null));
     }
 
-    private static MockHttpServletRequestBuilder comoOperador(MockHttpServletRequestBuilder requisicao, long id) {
+    private MockHttpServletRequestBuilder comoOperador(MockHttpServletRequestBuilder requisicao, long id) {
         return requisicao.with(auth("OPERADOR", id));
     }
 

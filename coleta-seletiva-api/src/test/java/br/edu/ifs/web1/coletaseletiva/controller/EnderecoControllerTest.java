@@ -77,7 +77,7 @@ class EnderecoControllerTest {
     @Test
     void listagemUsaPaginacaoPadraoERetornaPageDoSpring() throws Exception {
         when(enderecoService.listar(1L, PageRequest.of(0, 20, Sort.by("id"))))
-                .thenReturn(new Page<>(List.of(RESPONSE), 0, 20, 1, 1));
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(RESPONSE), PageRequest.of(0, 20, Sort.by("id")), 1));
 
         mvc.perform(get("/api/v1/moradores/1/enderecos"))
                 .andExpect(status().isOk())

@@ -5,11 +5,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Pageable;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.SortDefault;
 import jakarta.validation.constraints.Min;
@@ -24,6 +26,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
+@SecurityRequirements
 @RequestMapping("/api/v1/publico")
 @Tag(name = "Consulta pública", description = "Pontos e materiais ativos, sem dados de moradores ou operadores")
 public class ConsultaPublicaController {
@@ -46,7 +49,7 @@ public class ConsultaPublicaController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @PageableDefault(size = 20)
             @SortDefault.SortDefaults({@SortDefault(sort = "nome", caseSensitive = false),
-                    @SortDefault(sort = "id")}) Pageable pageable) {
+                    @SortDefault(sort = "id")}) @ParameterObject Pageable pageable) {
         if (pageable.getSort().stream()
                 .anyMatch(order -> !java.util.Set.of("nome", "id").contains(order.getProperty()))) {
             throw new EntradaInvalidaException("sort", "campo de ordenação não permitido");
@@ -75,7 +78,7 @@ public class ConsultaPublicaController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @PageableDefault(size = 20)
             @SortDefault.SortDefaults({@SortDefault(sort = "nome", caseSensitive = false),
-                    @SortDefault(sort = "id")}) Pageable pageable) {
+                    @SortDefault(sort = "id")}) @ParameterObject Pageable pageable) {
         if (pageable.getSort().stream()
                 .anyMatch(order -> !java.util.Set.of("nome", "id").contains(order.getProperty()))) {
             throw new EntradaInvalidaException("sort", "campo de ordenação não permitido");

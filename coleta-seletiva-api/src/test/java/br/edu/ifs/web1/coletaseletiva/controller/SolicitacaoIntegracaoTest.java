@@ -183,13 +183,15 @@ class SolicitacaoIntegracaoTest extends AutenticacaoTesteSupport {
         criar(maria, corpo(enderecoDoJoao, ponto, item(vidro, "2")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("REGISTRO_NAO_ENCONTRADO"));
-        performAdmin(mvc, post("/api/v1/solicitacoes").contentType(MediaType.APPLICATION_JSON).content(valido))
-                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/solicitacoes").contentType(MediaType.APPLICATION_JSON).content(valido))
+                .andExpect(status().isUnauthorized());
         performAdmin(mvc, post("/api/v1/solicitacoes").with(auth("ADMINISTRADOR", null))
                         .contentType(MediaType.APPLICATION_JSON).content(valido))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("ACESSO_NEGADO"));
-        criar(999999, valido).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/solicitacoes").header("X-Ator-Tipo", "MORADOR")
+                        .header("X-Ator-Id", 999999).contentType(MediaType.APPLICATION_JSON).content(valido))
+                .andExpect(status().isUnauthorized());
         assertThat(contar("solicitacao")).isZero();
     }
 

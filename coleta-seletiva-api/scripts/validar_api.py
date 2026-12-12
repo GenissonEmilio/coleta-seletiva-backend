@@ -60,8 +60,17 @@ def autenticar(base, email, senha):
 
 
 def autenticar_admin(base):
-    ADMIN.clear()
-    ADMIN.update(autenticar(base, EMAIL_ADMIN, SENHA_VALIDACAO))
+    # O Tomcat pode aceitar HTTP enquanto os ApplicationRunners criam as contas iniciais.
+    for tentativa in range(30):
+        try:
+            cabecalhos = autenticar(base, EMAIL_ADMIN, SENHA_VALIDACAO)
+            ADMIN.clear()
+            ADMIN.update(cabecalhos)
+            return
+        except RuntimeError:
+            if tentativa == 29:
+                raise
+            time.sleep(0.2)
 
 
 def criar_acesso(api, base, tipo, ator_id, email):

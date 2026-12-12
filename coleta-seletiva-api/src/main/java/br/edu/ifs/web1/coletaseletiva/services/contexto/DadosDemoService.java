@@ -96,7 +96,7 @@ public class DadosDemoService implements ApplicationRunner {
     }
 
     private PontoModel criarPonto(String nome, String bairro) {
-        var existente = pontoRepository.findAll().stream().filter(p -> p.getNome().equals(nome)).findFirst();
+        var existente = pontoRepository.findFirstByNomeOrderByIdAsc(nome);
         if (existente.isPresent()) return existente.get();
         PontoModel ponto = new PontoModel();
         ponto.setNome(nome);

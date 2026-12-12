@@ -18,7 +18,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -31,7 +30,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
-@EnableMethodSecurity
 public class SegurancaConfig {
     @Bean
     PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
@@ -73,13 +71,12 @@ public class SegurancaConfig {
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/v1/publico/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/cadastro").permitAll()
-                        .requestMatchers("/api/v1/usuarios/**", "/api/v1/indicadores/**", "/api/v1/demo/**").hasRole("ADMINISTRADOR")
+                        .requestMatchers("/api/v1/usuarios/**", "/api/v1/indicadores/**", "/api/v1/demo/**",
+                                "/api/v1/materiais/**", "/api/v1/pontos/**").hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/operadores/{id}").hasAnyRole("ADMINISTRADOR", "OPERADOR")
                         .requestMatchers("/api/v1/operadores/**").hasRole("ADMINISTRADOR")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/materiais/**", "/api/v1/pontos/**", "/api/v1/moradores").hasRole("ADMINISTRADOR")
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/materiais/**", "/api/v1/pontos/**").hasRole("ADMINISTRADOR")
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/materiais/**", "/api/v1/pontos/**", "/api/v1/moradores/{id}/situacao").hasRole("ADMINISTRADOR")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/materiais/**", "/api/v1/pontos/**").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/moradores").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/moradores/{id}/situacao").hasRole("ADMINISTRADOR")
                         .requestMatchers("/api/v1/moradores/**").hasAnyRole("ADMINISTRADOR", "MORADOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/solicitacoes").hasRole("MORADOR")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/solicitacoes/{id}/dados").hasRole("MORADOR")

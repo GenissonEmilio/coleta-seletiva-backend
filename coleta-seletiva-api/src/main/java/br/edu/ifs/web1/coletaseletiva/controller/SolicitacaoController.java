@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Pageable;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.SortDefault;
 import jakarta.validation.constraints.Min;
@@ -143,7 +144,7 @@ public class SolicitacaoController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @PageableDefault(size = 20)
             @SortDefault.SortDefaults({@SortDefault(sort = "criadaEm", direction = Sort.Direction.DESC),
-                    @SortDefault(sort = "id")}) Pageable pageable) {
+                    @SortDefault(sort = "id")}) @ParameterObject Pageable pageable) {
         if (pageable.getSort().stream()
                 .anyMatch(order -> !java.util.Set.of("criadaEm", "id").contains(order.getProperty()))) {
             throw new EntradaInvalidaException("sort", "campo de ordenação não permitido");

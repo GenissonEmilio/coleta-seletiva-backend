@@ -86,6 +86,12 @@ public class ContextoService {
         }
     }
 
+    public void exigirAdministradorOuProprioMorador(ContextoAtor ator, Long moradorId) {
+        if (!ator.is(TipoAtor.ADMINISTRADOR)) {
+            exigirMoradorDono(ator, moradorId);
+        }
+    }
+
     /** Para as ações do operador (API-12/API-13): só no ponto ao qual ele está vinculado (RF07). */
     public void exigirOperadorDoPonto(ContextoAtor ator, Long pontoId) {
         if (!ator.is(TipoAtor.OPERADOR) || !ator.pontoIds().contains(pontoId)) {

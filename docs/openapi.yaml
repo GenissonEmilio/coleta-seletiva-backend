@@ -1,39 +1,37 @@
-# Contrato gerado pelo SpringDoc e complementado com exemplos HTTP verificados.
+# Gerado a partir da API atual; exemplos de entrada e de domínio são ilustrativos.
 openapi: 3.1.0
 info:
   title: API do Sistema de Coleta Seletiva
-  description: API acadêmica com exemplos capturados em ambiente local com dados fictícios. Substitua os IDs pelos
-    registros do seu ambiente. Para agendar ou reagendar, use uma data futura com fuso horário. Envie a versão retornada
-    pela última leitura nas mutações de uma solicitação existente. Se receber CONFLITO_VERSAO, releia o registro
-    antes de tentar novamente. O contexto por cabeçalhos serve para demonstração. As páginas começam em 0 e aceitam
-    size de 1 a 100.
+  description: Login em /api/v1/auth/login e token Bearer nas rotas restritas. O perfil e os vínculos são consultados
+    no banco. Erros seguem ErroResponse (codigo, mensagem, errosCampos). Listagens retornam Page do Spring, com
+    number, size, totalElements, totalPages e content.
   version: v1
 servers:
 - url: http://localhost:8080
   description: Ambiente local
+security:
+- bearerAuth: []
 tags:
+- name: Operadores
+  description: Cadastro administrativo e vínculos com pontos
+- name: Indicadores
+  description: Resumo gerencial disponível ao perfil ADMINISTRADOR
 - name: Moradores
   description: Cadastro, consulta e atualização de moradores
+- name: Solicitações
+  description: Criação, correção, consultas e ações no contexto da conta autenticada
 - name: Consulta pública
   description: Pontos e materiais ativos, sem dados de moradores ou operadores
 - name: Endereços
   description: Endereços de um morador; cada endereço pertence a um único morador
-- name: Indicadores
-  description: Resumo gerencial no contexto de demonstração do administrador
-- name: Solicitações
-  description: Criação, correção, consultas e ações pelo contexto do ator (X-Ator-Tipo e X-Ator-Id). Simulação de
-    demonstração, não é autenticação
-- name: Operadores
-  description: Cadastro de operadores e vínculos com pontos. Exige o cabeçalho X-Ator-Tipo (simulação de demonstração,
-    não é autenticação)
 - name: Materiais aceitos
   description: Vínculo entre pontos de coleta e materiais, com observações e limite
-- name: Contexto de demonstração
-  description: Seleção de ator fictício. Não é autenticação nem serve para produção
 - name: Pontos de coleta
   description: Cadastro administrativo de pontos de coleta, incluindo pontos inativos
 - name: Materiais
   description: Catálogo administrativo de materiais e unidades, incluindo materiais inativos
+- name: Contexto
+  description: Perfil e vínculos da conta autenticada
 paths:
   /api/v1/solicitacoes/{id}/dados:
     put:
@@ -44,32 +42,12 @@ paths:
         no histórico. Versão antiga: 409 CONFLITO_VERSAO; já agendada: 409 TRANSICAO_INVALIDA'
       operationId: corrigir
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: MORADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
@@ -132,16 +110,32 @@ paths:
                   motivo: 'Correção de dados. Endereço anterior: Rua Fictícia, 10, Centro, Cidade Demonstração/SE,
                     CEP 49000000. Itens anteriores: Papel 3 KG.'
                   agendamentoNovo: null
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/pontos/{pontoId}/materiais/{materialId}:
     put:
       tags:
@@ -156,14 +150,12 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       - name: materialId
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
@@ -188,30 +180,32 @@ paths:
                 orientacaoPreparo: Mantenha o papel seco.
                 observacoes: Papel seco.
                 limitePorSolicitacao: 10
-        '404':
-          description: 'Material não encontrado(a): 999999'
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Material não encontrado(a): 999999'
-                errosCampos: []
-        '200':
-          description: Vínculo existente atualizado.
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PontoMaterialResponse'
-              example:
-                pontoId: 1
-                materialId: 1
-                nomeMaterial: Papel
-                unidade: KG
-                orientacaoPreparo: Mantenha o papel seco.
-                observacoes: Papel seco.
-                limitePorSolicitacao: 10
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     delete:
       tags:
       - Materiais aceitos
@@ -225,27 +219,35 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 3
       - name: materialId
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 2
       responses:
         '204':
           description: Operação concluída, sem corpo de resposta.
-        '404':
-          description: 'Material aceito não encontrado(a): 999999'
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Material aceito não encontrado(a): 999999'
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/pontos/{id}:
     get:
       tags:
@@ -259,7 +261,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 3
       responses:
         '200':
           description: Operação concluída.
@@ -282,16 +283,26 @@ paths:
                 horarios: null
                 recolhimentoDomiciliar: true
                 ativo: true
-        '404':
-          description: 'Ponto não encontrado(a): 999999'
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Ponto não encontrado(a): 999999'
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     put:
       tags:
       - Pontos de coleta
@@ -304,7 +315,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 3
       requestBody:
         content:
           application/json:
@@ -343,16 +353,32 @@ paths:
                 horarios: Seg a sex, 8h às 17h
                 recolhimentoDomiciliar: true
                 ativo: true
-        '404':
-          description: 'Ponto não encontrado(a): 999999'
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Ponto não encontrado(a): 999999'
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/operadores/{id}:
     get:
       tags:
@@ -360,31 +386,12 @@ paths:
       summary: Consulta um operador e seus vínculos (administrador ou o próprio operador)
       operationId: buscar_1
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 3
       responses:
         '200':
           description: Operação concluída.
@@ -398,47 +405,38 @@ paths:
                 email: operador@example.org
                 ativo: true
                 pontos: []
-        '404':
-          description: 'Operador não encontrado(a): 999999'
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Operador não encontrado(a): 999999'
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     put:
       tags:
       - Operadores
       summary: Atualiza nome e e-mail de um operador (administrador)
       operationId: atualizar_1
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 3
       requestBody:
         content:
           application/json:
@@ -461,16 +459,26 @@ paths:
                 email: operador@example.org
                 ativo: true
                 pontos: []
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/operadores/{id}/pontos/{pontoId}:
     put:
       tags:
@@ -479,38 +487,18 @@ paths:
       description: 201 quando o vínculo é criado, 200 quando já existia
       operationId: vincular_1
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 3
       - name: pontoId
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 3
       responses:
         '201':
           description: Recurso criado.
@@ -526,81 +514,55 @@ paths:
                 pontos:
                 - id: 3
                   nome: Ecoponto Exemplo
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
-        '200':
-          description: Vínculo já existente.
+        '403':
+          description: Perfil sem permissão para a operação.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OperadorResponse'
-              example:
-                id: 3
-                nome: Operador de Apoio
-                email: operador@example.org
-                ativo: true
-                pontos:
-                - id: 3
-                  nome: Ecoponto Exemplo
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     delete:
       tags:
       - Operadores
       summary: Remove o vínculo entre o operador e o ponto (administrador)
       operationId: desvincular
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 3
       - name: pontoId
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 3
       responses:
         '204':
           description: Operação concluída, sem corpo de resposta.
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/moradores/{moradorId}/enderecos/{enderecoId}:
     put:
       tags:
@@ -614,14 +576,12 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       - name: enderecoId
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
@@ -655,16 +615,32 @@ paths:
                 cep: '49000000'
                 complemento: Casa
                 ativo: true
-        '404':
-          description: 'Endereço não encontrado(a): 999999'
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Endereço não encontrado(a): 999999'
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/moradores/{id}:
     get:
       tags:
@@ -678,7 +654,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 2
       responses:
         '200':
           description: Operação concluída.
@@ -692,16 +667,26 @@ paths:
                 email: alex@example.org
                 telefone: null
                 ativo: true
-        '404':
-          description: 'Morador não encontrado(a): 999999'
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Morador não encontrado(a): 999999'
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     put:
       tags:
       - Moradores
@@ -714,7 +699,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 2
       requestBody:
         content:
           application/json:
@@ -739,19 +723,25 @@ paths:
                 telefone: '79900000000'
                 ativo: true
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: nome
-                  mensagem: não deve estar em branco
-                - campo: email
-                  mensagem: não deve estar em branco
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/materiais/{id}:
     get:
       tags:
@@ -765,7 +755,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       responses:
         '200':
           description: Operação concluída.
@@ -780,16 +769,26 @@ paths:
                 unidade: KG
                 orientacaoPreparo: Mantenha o papel seco.
                 ativo: true
-        '404':
-          description: 'Material não encontrado(a): 999999'
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Material não encontrado(a): 999999'
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     put:
       tags:
       - Materiais
@@ -802,7 +801,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
@@ -828,16 +826,81 @@ paths:
                 unidade: KG
                 orientacaoPreparo: Mantenha o papel seco.
                 ativo: true
-        '404':
-          description: 'Material não encontrado(a): 999999'
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Material não encontrado(a): 999999'
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
+  /api/v1/usuarios:
+    post:
+      tags:
+      - usuario-controller
+      operationId: criar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioRequest'
+            example:
+              email: operador@example.org
+              senha: <senha_escolhida_pelo_usuario>
+              role: OPERADOR
+              operadorId: 1
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioResponse'
+        '400':
+          description: Entrada inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes:
     get:
       tags:
@@ -848,39 +911,18 @@ paths:
         (ex.: 2026-11-01T00:00:00Z)'
       operationId: listar
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: MORADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: inicio
         in: query
         required: false
         schema:
           type: string
           format: date-time
-        example: '2026-11-10T23:34:31Z'
       - name: fim
         in: query
         required: false
         schema:
           type: string
           format: date-time
-        example: '2026-11-12T23:34:31Z'
       - name: situacao
         in: query
         required: false
@@ -893,40 +935,47 @@ paths:
           - CANCELADA
           - EM_RECOLHIMENTO
           - CONCLUIDA
-        example: CONCLUIDA
       - name: pontoId
         in: query
         required: false
         schema:
           type: integer
           format: int64
-        example: 1
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponseSolicitacaoResumoResponse'
+                $ref: '#/components/schemas/PageSolicitacaoResumoResponse'
               example:
                 content:
                 - id: 1
@@ -938,49 +987,37 @@ paths:
                   moradorId: 1
                   pontoId: 1
                   nomePonto: Ecoponto Demo A
-                page: 0
                 size: 1
                 totalElements: 1
                 totalPages: 1
+                number: 0
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: size
-                  mensagem: deve estar entre 1 e 100
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     post:
       tags:
       - Solicitações
       summary: Cria uma solicitação com itens e histórico inicial, em uma única transação
       description: Exige ponto ativo com recolhimento domiciliar e materiais ativos, aceitos, sem repetição e dentro
         do limite. Qualquer erro não grava nada
-      operationId: criar
-      parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: MORADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
+      operationId: criar_1
       requestBody:
         content:
           application/json:
@@ -1035,22 +1072,32 @@ paths:
                   responsavelId: 1
                   motivo: null
                   agendamentoNovo: null
-          headers:
-            Location:
-              schema:
-                type: string
-                format: uri
-              example: http://localhost:8080/api/v1/solicitacoes/1
-        '409':
-          description: Material inativo não pode ser usado em uma nova solicitação.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: MATERIAL_INCOMPATIVEL
-                mensagem: Material inativo não pode ser usado em uma nova solicitação.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/tentativa-sem-sucesso:
     post:
       tags:
@@ -1058,39 +1105,19 @@ paths:
       summary: Registra a tentativa sem sucesso e agenda a próxima coleta
       operationId: registrarTentativaSemSucesso
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: OPERADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SolicitacaoReagendamentoRequest'
             example:
-              agendadaPara: '2026-11-13T23:34:31Z'
+              agendadaPara: '2026-12-13T13:48:24+00:00'
               motivo: Portão fechado
               versao: 3
         required: true
@@ -1165,16 +1192,32 @@ paths:
                   responsavelId: 1
                   motivo: Portão fechado
                   agendamentoNovo: '2026-11-13T23:34:31Z'
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/recusa:
     post:
       tags:
@@ -1182,32 +1225,12 @@ paths:
       summary: Recusa uma solicitação do ponto do operador com motivo
       operationId: recusar
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: OPERADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 3
       requestBody:
         content:
           application/json:
@@ -1266,16 +1289,32 @@ paths:
                   responsavelId: 1
                   motivo: Indisponibilidade fictícia
                   agendamentoNovo: null
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/reagendamento:
     post:
       tags:
@@ -1283,39 +1322,19 @@ paths:
       summary: Reagenda uma solicitação agendada com motivo e data futura
       operationId: reagendar
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: OPERADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SolicitacaoReagendamentoRequest'
             example:
-              agendadaPara: '2026-11-14T23:34:31Z'
+              agendadaPara: '2026-12-13T13:48:24+00:00'
               motivo: Disponibilidade do morador
               versao: 4
         required: true
@@ -1397,16 +1416,32 @@ paths:
                   responsavelId: 1
                   motivo: Disponibilidade do morador
                   agendamentoNovo: '2026-11-14T23:34:31Z'
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/inicio:
     post:
       tags:
@@ -1414,32 +1449,12 @@ paths:
       summary: Inicia o recolhimento de uma solicitação agendada do ponto do operador
       operationId: iniciar
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: OPERADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
@@ -1512,16 +1527,32 @@ paths:
                   responsavelId: 1
                   motivo: null
                   agendamentoNovo: null
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/conclusao:
     post:
       tags:
@@ -1529,32 +1560,12 @@ paths:
       summary: Conclui o recolhimento com a quantidade efetiva de cada item
       operationId: concluir
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: OPERADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
@@ -1658,16 +1669,32 @@ paths:
                   responsavelId: 1
                   motivo: null
                   agendamentoNovo: null
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/cancelamento:
     post:
       tags:
@@ -1675,32 +1702,12 @@ paths:
       summary: Cancela com motivo pelo morador dono ou pelo operador do ponto
       operationId: cancelar
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: MORADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 2
       requestBody:
         content:
           application/json:
@@ -1759,16 +1766,32 @@ paths:
                   responsavelId: 1
                   motivo: Desistência fictícia
                   agendamentoNovo: null
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/agendamento:
     post:
       tags:
@@ -1776,39 +1799,19 @@ paths:
       summary: Agenda uma solicitação do ponto do operador para uma data futura
       operationId: agendar
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: OPERADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SolicitacaoAgendamentoRequest'
             example:
-              agendadaPara: '2026-11-12T23:34:31Z'
+              agendadaPara: '2026-12-13T13:48:24+00:00'
               versao: 1
         required: true
       responses:
@@ -1868,16 +1871,32 @@ paths:
                   responsavelId: 1
                   motivo: null
                   agendamentoNovo: '2026-11-12T23:34:31Z'
-        '409':
-          description: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: CONFLITO_VERSAO
-                mensagem: A solicitação foi alterada por outra operação. Recarregue e tente novamente.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/pontos:
     get:
       tags:
@@ -1890,33 +1909,41 @@ paths:
         required: false
         schema:
           type: boolean
-        example: true
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponsePontoResponse'
+                $ref: '#/components/schemas/PagePontoResponse'
               example:
                 content:
                 - id: 1
@@ -1933,22 +1960,30 @@ paths:
                   horarios: Seg a sex, 8h às 17h
                   recolhimentoDomiciliar: true
                   ativo: true
-                page: 0
                 size: 1
                 totalElements: 3
                 totalPages: 3
+                number: 0
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: size
-                  mensagem: deve estar entre 1 e 100
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     post:
       tags:
       - Pontos de coleta
@@ -1991,36 +2026,26 @@ paths:
                 horarios: null
                 recolhimentoDomiciliar: true
                 ativo: true
-          headers:
-            Location:
-              schema:
-                type: string
-                format: uri
-              example: http://localhost:8080/api/v1/pontos/3
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: logradouro
-                  mensagem: não deve estar em branco
-                - campo: uf
-                  mensagem: não deve estar em branco
-                - campo: municipio
-                  mensagem: não deve estar em branco
-                - campo: bairro
-                  mensagem: não deve estar em branco
-                - campo: recolhimentoDomiciliar
-                  mensagem: não deve ser nulo
-                - campo: cep
-                  mensagem: não deve estar em branco
-                - campo: nome
-                  mensagem: não deve estar em branco
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/operadores:
     get:
       tags:
@@ -2028,50 +2053,41 @@ paths:
       summary: Lista operadores por nome, com seus pontos (administrador)
       operationId: listar_2
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponseOperadorResponse'
+                $ref: '#/components/schemas/PageOperadorResponse'
               example:
                 content:
                 - id: 1
@@ -2081,44 +2097,35 @@ paths:
                   pontos:
                   - id: 1
                     nome: Ecoponto Demo A
-                page: 0
                 size: 1
                 totalElements: 3
                 totalPages: 3
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+                number: 0
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     post:
       tags:
       - Operadores
       summary: Cadastra um operador (administrador); o e-mail é normalizado e deve ser único
       operationId: cadastrar_1
-      parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       requestBody:
         content:
           application/json:
@@ -2141,22 +2148,26 @@ paths:
                 email: operador@example.org
                 ativo: true
                 pontos: []
-          headers:
-            Location:
-              schema:
-                type: string
-                format: uri
-              example: http://localhost:8080/api/v1/operadores/3
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/moradores:
     post:
       tags:
@@ -2185,22 +2196,32 @@ paths:
                 email: alex@example.org
                 telefone: null
                 ativo: true
-          headers:
-            Location:
-              schema:
-                type: string
-                format: uri
-              example: http://localhost:8080/api/v1/moradores/2
-        '409':
-          description: Já existe um morador com este e-mail.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: DUPLICIDADE
-                mensagem: Já existe um morador com este e-mail.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/moradores/{moradorId}/enderecos:
     get:
       tags:
@@ -2214,33 +2235,43 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          default:
+          - id,ASC
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponseEnderecoResponse'
+                $ref: '#/components/schemas/PageEnderecoResponse'
               example:
                 content:
                 - id: 1
@@ -2254,22 +2285,30 @@ paths:
                   cep: '49000000'
                   complemento: null
                   ativo: true
-                page: 0
                 size: 1
                 totalElements: 1
                 totalPages: 1
+                number: 0
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: size
-                  mensagem: deve estar entre 1 e 100
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     post:
       tags:
       - Endereços
@@ -2282,7 +2321,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       requestBody:
         content:
           application/json:
@@ -2315,32 +2353,26 @@ paths:
                 cep: '49000000'
                 complemento: null
                 ativo: true
-          headers:
-            Location:
-              schema:
-                type: string
-                format: uri
-              example: http://localhost:8080/api/v1/moradores/1/enderecos/1
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: cep
-                  mensagem: não deve estar em branco
-                - campo: logradouro
-                  mensagem: não deve estar em branco
-                - campo: municipio
-                  mensagem: não deve estar em branco
-                - campo: bairro
-                  mensagem: não deve estar em branco
-                - campo: uf
-                  mensagem: não deve estar em branco
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/materiais:
     get:
       tags:
@@ -2353,33 +2385,41 @@ paths:
         required: false
         schema:
           type: boolean
-        example: true
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponseMaterialResponse'
+                $ref: '#/components/schemas/PageMaterialResponse'
               example:
                 content:
                 - id: 1
@@ -2388,22 +2428,30 @@ paths:
                   unidade: KG
                   orientacaoPreparo: Mantenha o papel seco.
                   ativo: true
-                page: 0
                 size: 1
                 totalElements: 2
                 totalPages: 2
+                number: 0
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: size
-                  mensagem: deve estar entre 1 e 100
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
     post:
       tags:
       - Materiais
@@ -2433,22 +2481,101 @@ paths:
                 unidade: KG
                 orientacaoPreparo: Mantenha o papel seco.
                 ativo: true
-          headers:
-            Location:
-              schema:
-                type: string
-                format: uri
-              example: http://localhost:8080/api/v1/materiais/1
-        '409':
-          description: Já existe um material com este nome.
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: DUPLICIDADE
-                mensagem: Já existe um material com este nome.
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
+  /api/v1/auth/login:
+    post:
+      tags:
+      - autenticacao-controller
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: admin@demo.exemplo.org
+              senha: <senha_configurada_no_ambiente>
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Entrada inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security: []
+  /api/v1/auth/cadastro:
+    post:
+      tags:
+      - autenticacao-controller
+      operationId: cadastrar_5
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CadastroRequest'
+            example:
+              nome: Moradora Exemplo
+              email: moradora@example.org
+              senha: <senha_escolhida_pelo_usuario>
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Entrada inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '409':
+          description: Conflito de regra ou versão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security: []
   /api/v1/pontos/{id}/situacao:
     patch:
       tags:
@@ -2463,7 +2590,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 3
       requestBody:
         content:
           application/json:
@@ -2494,16 +2620,32 @@ paths:
                 horarios: Seg a sex, 8h às 17h
                 recolhimentoDomiciliar: true
                 ativo: false
-        '404':
-          description: 'Ponto não encontrado(a): 999999'
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Ponto não encontrado(a): 999999'
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/moradores/{id}/situacao:
     patch:
       tags:
@@ -2517,7 +2659,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 2
       requestBody:
         content:
           application/json:
@@ -2539,16 +2680,32 @@ paths:
                 email: alex@example.org
                 telefone: '79900000000'
                 ativo: false
-        '404':
-          description: 'Morador não encontrado(a): 999999'
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Morador não encontrado(a): 999999'
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/materiais/{id}/situacao:
     patch:
       tags:
@@ -2562,7 +2719,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 2
       requestBody:
         content:
           application/json:
@@ -2585,16 +2741,32 @@ paths:
                 unidade: KG
                 orientacaoPreparo: null
                 ativo: false
-        '404':
-          description: 'Material não encontrado(a): 999999'
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Material não encontrado(a): 999999'
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}:
     get:
       tags:
@@ -2603,32 +2775,12 @@ paths:
       description: Fora do contexto responde 404, como se não existisse
       operationId: buscar_4
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: MORADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       responses:
         '200':
           description: Operação concluída.
@@ -2721,16 +2873,26 @@ paths:
                   responsavelId: 1
                   motivo: null
                   agendamentoNovo: null
-        '404':
-          description: 'Solicitação não encontrado(a): 999999'
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Solicitação não encontrado(a): 999999'
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/solicitacoes/{id}/historico:
     get:
       tags:
@@ -2739,32 +2901,12 @@ paths:
       description: Fora do contexto responde 404, como se não existisse
       operationId: listarHistorico
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: MORADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       - name: id
         in: path
         required: true
         schema:
           type: integer
           format: int64
-        example: 1
       responses:
         '200':
           description: Operação concluída.
@@ -2832,16 +2974,26 @@ paths:
                 responsavelId: 1
                 motivo: null
                 agendamentoNovo: null
-        '404':
-          description: 'Solicitação não encontrado(a): 999999'
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Solicitação não encontrado(a): 999999'
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '404':
+          description: Recurso não encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/publico/pontos:
     get:
       tags:
@@ -2860,7 +3012,6 @@ paths:
         required: false
         schema:
           type: string
-        example: Cidade Demonstração
       - name: bairro
         in: query
         required: false
@@ -2872,33 +3023,41 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponsePontoPublicoResponse'
+                $ref: '#/components/schemas/PagePontoPublicoResponse'
               example:
                 content:
                 - id: 1
@@ -2914,22 +3073,17 @@ paths:
                   contato: contato@demo.exemplo.org
                   horarios: Seg a sex, 8h às 17h
                   recolhimentoDomiciliar: true
-                page: 0
                 size: 1
                 totalElements: 1
                 totalPages: 1
+                number: 0
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: size
-                  mensagem: deve estar entre 1 e 100
+      security: []
   /api/v1/publico/pontos/{id}:
     get:
       tags:
@@ -2944,7 +3098,6 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       responses:
         '200':
           description: Operação concluída.
@@ -2976,15 +3129,12 @@ paths:
                   observacoes: Papel seco.
                   limitePorSolicitacao: 10
         '404':
-          description: 'Ponto não encontrado(a): 999999'
+          description: Recurso não encontrado.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: REGISTRO_NAO_ENCONTRADO
-                mensagem: 'Ponto não encontrado(a): 999999'
-                errosCampos: []
+      security: []
   /api/v1/publico/materiais:
     get:
       tags:
@@ -2994,30 +3144,39 @@ paths:
       parameters:
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponseMaterialResponse'
+                $ref: '#/components/schemas/PageMaterialResponse'
               example:
                 content:
                 - id: 1
@@ -3026,22 +3185,17 @@ paths:
                   unidade: KG
                   orientacaoPreparo: Mantenha o papel seco.
                   ativo: true
-                page: 0
                 size: 1
                 totalElements: 2
                 totalPages: 2
+                number: 0
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: size
-                  mensagem: deve estar entre 1 e 100
+      security: []
   /api/v1/pontos/{pontoId}/materiais:
     get:
       tags:
@@ -3055,33 +3209,41 @@ paths:
         schema:
           type: integer
           format: int64
-        example: 1
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponsePontoMaterialResponse'
+                $ref: '#/components/schemas/PagePontoMaterialResponse'
               example:
                 content:
                 - pontoId: 1
@@ -3091,22 +3253,30 @@ paths:
                   orientacaoPreparo: Mantenha o papel seco.
                   observacoes: Papel seco.
                   limitePorSolicitacao: 10
-                page: 0
                 size: 1
                 totalElements: 1
                 totalPages: 1
+                number: 0
         '400':
-          description: Revise os campos informados.
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ENTRADA_INVALIDA
-                mensagem: Revise os campos informados.
-                errosCampos:
-                - campo: size
-                  mensagem: deve estar entre 1 e 100
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/indicadores/solicitacoes:
     get:
       tags:
@@ -3115,38 +3285,18 @@ paths:
       description: Início inclusivo, fim exclusivo. Datas em ISO 8601 com offset.
       operationId: solicitacoes
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       - name: inicio
         in: query
         required: false
         schema:
           type: string
           format: date-time
-        example: '2026-11-10T23:34:31Z'
       - name: fim
         in: query
         required: false
         schema:
           type: string
           format: date-time
-        example: '2026-11-12T23:34:31Z'
       responses:
         '200':
           description: Operação concluída.
@@ -3169,16 +3319,26 @@ paths:
                 total: 0
               - situacao: CONCLUIDA
                 total: 1
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/indicadores/recolhimentos:
     get:
       tags:
@@ -3187,84 +3347,83 @@ paths:
       description: Considera somente solicitações concluídas. Início inclusivo, fim exclusivo.
       operationId: recolhimentos
       parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: ADMINISTRADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
       - name: inicio
         in: query
         required: false
         schema:
           type: string
           format: date-time
-        example: '2026-11-10T23:34:31Z'
       - name: fim
         in: query
         required: false
         schema:
           type: string
           format: date-time
-        example: '2026-11-12T23:34:31Z'
       - name: page
         in: query
+        description: Zero-based page index (0..N)
         required: false
         schema:
           type: integer
           format: int32
           default: 0
           minimum: 0
-        example: 0
       - name: size
         in: query
+        description: The size of the page to be returned
         required: false
         schema:
           type: integer
           format: int32
           default: 20
-          minimum: 1
           maximum: 100
-        example: 1
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple
+          sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
       responses:
         '200':
           description: Operação concluída.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginaResponseRecolhimentoPorMaterialResponse'
+                $ref: '#/components/schemas/PageRecolhimentoPorMaterialResponse'
               example:
                 content:
                 - materialId: 1
                   nomeMaterial: Papel
                   unidade: KG
                   quantidadeEfetiva: 2.5
-                page: 0
                 size: 1
                 totalElements: 1
                 totalPages: 1
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+                number: 0
+        '400':
+          description: Entrada inválida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
   /api/v1/demo/atores:
     get:
       tags:
@@ -3299,43 +3458,32 @@ paths:
                 nome: Bruno Operador (ponto B)
                 pontoIds:
                 - 2
+        '401':
+          description: Autenticação necessária ou token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
         '404':
           description: Recurso não encontrado.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ROTA_NAO_ENCONTRADA
-                mensagem: Recurso não encontrado.
-                errosCampos: []
+      security:
+      - bearerAuth: []
   /api/v1/contexto:
     get:
       tags:
-      - Contexto de demonstração
-      summary: Mostra quem é o ator dos cabeçalhos X-Ator-Tipo e X-Ator-Id e seus pontos
-      description: Ator ausente, desconhecido ou inativo responde 403 ACESSO_NEGADO
+      - Contexto
+      summary: Mostra o perfil e os pontos da conta autenticada
       operationId: atual
-      parameters:
-      - name: X-Ator-Tipo
-        in: header
-        required: true
-        schema:
-          type: string
-          enum:
-          - ADMINISTRADOR
-          - MORADOR
-          - OPERADOR
-        description: Contexto fictício. Use o papel permitido pela operação.
-        example: OPERADOR
-      - name: X-Ator-Id
-        in: header
-        required: false
-        schema:
-          type: integer
-          format: int64
-        description: Obrigatório para MORADOR e OPERADOR. Consulte /api/v1/demo/atores.
-        example: 1
       responses:
         '200':
           description: Operação concluída.
@@ -3349,16 +3497,20 @@ paths:
                 nome: Ana Operadora (ponto A)
                 pontoIds:
                 - 1
-        '403':
-          description: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
+        '401':
+          description: Autenticação necessária ou token inválido.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErroResponse'
-              example:
-                codigo: ACESSO_NEGADO
-                mensagem: Selecione um ator de demonstração válido (X-Ator-Tipo e X-Ator-Id).
-                errosCampos: []
+        '403':
+          description: Perfil sem permissão para a operação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroResponse'
+      security:
+      - bearerAuth: []
 components:
   schemas:
     ItemSolicitacaoRequest:
@@ -3439,9 +3591,7 @@ components:
       description: 'Alteração registrada: situação anterior e nova, data, responsável e motivo'
       properties:
         situacaoAnterior:
-          type:
-          - string
-          - 'null'
+          type: string
           description: Nulo na criação
           enum:
           - SOLICITADA
@@ -3450,7 +3600,6 @@ components:
           - CANCELADA
           - EM_RECOLHIMENTO
           - CONCLUIDA
-          - null
         situacaoNova:
           type: string
           enum:
@@ -3477,14 +3626,10 @@ components:
           format: int64
           example: 1
         motivo:
-          type:
-          - string
-          - 'null'
+          type: string
           description: Na correção, guarda o endereço e os itens anteriores
         agendamentoNovo:
-          type:
-          - string
-          - 'null'
+          type: string
           format: date-time
           description: Nova data, quando a alteração agenda ou reagenda
     Item:
@@ -3509,9 +3654,7 @@ components:
           type: number
           example: 2.5
         quantidadeEfetiva:
-          type:
-          - number
-          - 'null'
+          type: number
           description: Nulo até a conclusão
     SolicitacaoResponse:
       type: object
@@ -3544,16 +3687,12 @@ components:
           format: date-time
           example: '2026-11-11T17:30:00Z'
         agendadaPara:
-          type:
-          - string
-          - 'null'
+          type: string
           format: date-time
           description: Nulo até o agendamento
           example: '2026-11-15T12:00:00Z'
         concluidaEm:
-          type:
-          - string
-          - 'null'
+          type: string
           format: date-time
           description: Nulo até a conclusão
         moradorId:
@@ -3567,9 +3706,7 @@ components:
         endereco:
           $ref: '#/components/schemas/EnderecoCopiado'
         observacoes:
-          type:
-          - string
-          - 'null'
+          type: string
           example: Portão azul, tocar a campainha
         itens:
           type: array
@@ -3746,21 +3883,15 @@ components:
           description: CEP com 8 dígitos, só números
           example: '49000000'
         complemento:
-          type:
-          - string
-          - 'null'
+          type: string
           description: Complemento, quando informado
           example: Galpão 2
         contato:
-          type:
-          - string
-          - 'null'
+          type: string
           description: Contato do ponto, quando informado
           example: ecoponto@exemplo.org
         horarios:
-          type:
-          - string
-          - 'null'
+          type: string
           description: Horários de funcionamento, quando informados
           example: Seg a sex, 8h às 17h
         recolhimentoDomiciliar:
@@ -3922,9 +4053,7 @@ components:
           description: CEP com 8 dígitos, só números
           example: '49000000'
         complemento:
-          type:
-          - string
-          - 'null'
+          type: string
           description: Complemento, quando informado
           example: Apto 2
         ativo:
@@ -3975,9 +4104,7 @@ components:
           description: E-mail do morador, já normalizado
           example: maria@exemplo.com
         telefone:
-          type:
-          - string
-          - 'null'
+          type: string
           description: Telefone, quando informado
           example: '79999990000'
         ativo:
@@ -4025,9 +4152,7 @@ components:
           type: string
           example: Papel
         descricao:
-          type:
-          - string
-          - 'null'
+          type: string
           example: Papel e papelão secos
         unidade:
           type: string
@@ -4037,17 +4162,67 @@ components:
           - UNIDADE
           example: KG
         orientacaoPreparo:
-          type:
-          - string
-          - 'null'
+          type: string
           example: Separar limpo e seco
         ativo:
           type: boolean
           description: Falso após a inativação; o registro e seus vínculos são preservados
           example: true
+    UsuarioRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 160
+          minLength: 0
+        senha:
+          type: string
+          maxLength: 72
+          minLength: 8
+        role:
+          type: string
+          enum:
+          - MORADOR
+          - OPERADOR
+          - ADMINISTRADOR
+        moradorId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        operadorId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+      required:
+      - email
+      - role
+      - senha
+    UsuarioResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        role:
+          type: string
+          enum:
+          - MORADOR
+          - OPERADOR
+          - ADMINISTRADOR
+        moradorId:
+          type: integer
+          format: int64
+        operadorId:
+          type: integer
+          format: int64
+        ativo:
+          type: boolean
     SolicitacaoRequest:
       type: object
-      description: Dados para criar uma solicitação. O morador vem do contexto (X-Ator-Tipo e X-Ator-Id)
+      description: Dados para criar uma solicitação. O morador vem da conta autenticada pelo token Bearer
       properties:
         enderecoId:
           type: integer
@@ -4164,6 +4339,82 @@ components:
       required:
       - agendadaPara
       - versao
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 160
+          minLength: 0
+        senha:
+          type: string
+          maxLength: 72
+          minLength: 0
+      required:
+      - email
+      - senha
+    ContextoResponse:
+      type: object
+      description: Ator de demonstração resolvido pelo backend. Simulação, não autenticação
+      properties:
+        tipo:
+          type: string
+          enum:
+          - MORADOR
+          - OPERADOR
+          - ADMINISTRADOR
+          example: OPERADOR
+        id:
+          type: integer
+          format: int64
+          description: Nulo para o administrador
+          example: 1
+        nome:
+          type: string
+          example: Ana Operadora
+        pontoIds:
+          type: array
+          description: Pontos do operador, ordenados; vazio para os outros atores
+          items:
+            type: integer
+            format: int64
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        tipo:
+          type: string
+        expiraEm:
+          type: string
+          format: date-time
+        contexto:
+          $ref: '#/components/schemas/ContextoResponse'
+    CadastroRequest:
+      type: object
+      properties:
+        nome:
+          type: string
+          maxLength: 120
+          minLength: 0
+        email:
+          type: string
+          format: email
+          maxLength: 160
+          minLength: 0
+        senha:
+          type: string
+          maxLength: 72
+          minLength: 8
+        telefone:
+          type: string
+          maxLength: 20
+          minLength: 0
+      required:
+      - email
+      - nome
+      - senha
     PontoSituacaoRequest:
       type: object
       description: Inativa ou reativa um ponto de coleta, sem excluir registros
@@ -4193,26 +4444,56 @@ components:
           example: false
       required:
       - ativo
-    PaginaResponseSolicitacaoResumoResponse:
+    PageSolicitacaoResumoResponse:
       type: object
-      description: Página de resultados
       properties:
-        content:
-          type: array
-          items:
-            $ref: '#/components/schemas/SolicitacaoResumoResponse'
-        page:
-          type: integer
-          format: int32
-        size:
+        totalPages:
           type: integer
           format: int32
         totalElements:
           type: integer
           format: int64
-        totalPages:
+        size:
           type: integer
           format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/SolicitacaoResumoResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageableObject:
+      type: object
+      properties:
+        offset:
+          type: integer
+          format: int64
+        paged:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        unpaged:
+          type: boolean
     SolicitacaoResumoResponse:
       type: object
       description: Linha da lista de solicitações; itens, endereço e histórico ficam no detalhe
@@ -4258,26 +4539,47 @@ components:
         nomePonto:
           type: string
           example: Ecoponto Centro
-    PaginaResponsePontoPublicoResponse:
+    SortObject:
       type: object
-      description: Página de resultados
       properties:
-        content:
-          type: array
-          items:
-            $ref: '#/components/schemas/PontoPublicoResponse'
-        page:
-          type: integer
-          format: int32
-        size:
+        empty:
+          type: boolean
+        sorted:
+          type: boolean
+        unsorted:
+          type: boolean
+    PagePontoPublicoResponse:
+      type: object
+      properties:
+        totalPages:
           type: integer
           format: int32
         totalElements:
           type: integer
           format: int64
-        totalPages:
+        size:
           type: integer
           format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/PontoPublicoResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
     PontoPublicoResponse:
       type: object
       description: Ponto de coleta ativo, como aparece na consulta pública
@@ -4312,9 +4614,7 @@ components:
           type: string
           example: '49000000'
         complemento:
-          type:
-          - string
-          - 'null'
+          type: string
           example: Galpão 2
         contato:
           type: string
@@ -4338,106 +4638,166 @@ components:
           description: Materiais ativos aceitos, ordenados por nome
           items:
             $ref: '#/components/schemas/PontoMaterialResponse'
-    PaginaResponseMaterialResponse:
+    PageMaterialResponse:
       type: object
-      description: Página de resultados
       properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
         content:
           type: array
           items:
             $ref: '#/components/schemas/MaterialResponse'
-        page:
+        number:
           type: integer
           format: int32
-        size:
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PagePontoResponse:
+      type: object
+      properties:
+        totalPages:
           type: integer
           format: int32
         totalElements:
           type: integer
           format: int64
-        totalPages:
+        size:
           type: integer
           format: int32
-    PaginaResponsePontoResponse:
-      type: object
-      description: Página de resultados
-      properties:
         content:
           type: array
           items:
             $ref: '#/components/schemas/PontoResponse'
-        page:
+        number:
           type: integer
           format: int32
-        size:
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PagePontoMaterialResponse:
+      type: object
+      properties:
+        totalPages:
           type: integer
           format: int32
         totalElements:
           type: integer
           format: int64
-        totalPages:
+        size:
           type: integer
           format: int32
-    PaginaResponsePontoMaterialResponse:
-      type: object
-      description: Página de resultados
-      properties:
         content:
           type: array
           items:
             $ref: '#/components/schemas/PontoMaterialResponse'
-        page:
+        number:
           type: integer
           format: int32
-        size:
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageOperadorResponse:
+      type: object
+      properties:
+        totalPages:
           type: integer
           format: int32
         totalElements:
           type: integer
           format: int64
-        totalPages:
+        size:
           type: integer
           format: int32
-    PaginaResponseOperadorResponse:
-      type: object
-      description: Página de resultados
-      properties:
         content:
           type: array
           items:
             $ref: '#/components/schemas/OperadorResponse'
-        page:
+        number:
           type: integer
           format: int32
-        size:
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageEnderecoResponse:
+      type: object
+      properties:
+        totalPages:
           type: integer
           format: int32
         totalElements:
           type: integer
           format: int64
-        totalPages:
+        size:
           type: integer
           format: int32
-    PaginaResponseEnderecoResponse:
-      type: object
-      description: Página de resultados
-      properties:
         content:
           type: array
           items:
             $ref: '#/components/schemas/EnderecoResponse'
-        page:
+        number:
           type: integer
           format: int32
-        size:
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
           type: integer
           format: int32
-        totalElements:
-          type: integer
-          format: int64
-        totalPages:
-          type: integer
-          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
     SolicitacoesPorSituacaoResponse:
       type: object
       properties:
@@ -4456,26 +4816,38 @@ components:
           format: int64
           description: Número de solicitações na situação atual
           example: 4
-    PaginaResponseRecolhimentoPorMaterialResponse:
+    PageRecolhimentoPorMaterialResponse:
       type: object
-      description: Página de resultados
       properties:
-        content:
-          type: array
-          items:
-            $ref: '#/components/schemas/RecolhimentoPorMaterialResponse'
-        page:
-          type: integer
-          format: int32
-        size:
+        totalPages:
           type: integer
           format: int32
         totalElements:
           type: integer
           format: int64
-        totalPages:
+        size:
           type: integer
           format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecolhimentoPorMaterialResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
     RecolhimentoPorMaterialResponse:
       type: object
       properties:
@@ -4498,33 +4870,6 @@ components:
           type: number
           description: Soma das quantidades efetivas concluídas no período
           example: 5.75
-    ContextoResponse:
-      type: object
-      description: Ator de demonstração resolvido pelo backend. Simulação, não autenticação
-      properties:
-        tipo:
-          type: string
-          enum:
-          - MORADOR
-          - OPERADOR
-          - ADMINISTRADOR
-          example: OPERADOR
-        id:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          description: Nulo para o administrador
-          example: 1
-        nome:
-          type: string
-          example: Ana Operadora
-        pontoIds:
-          type: array
-          description: Pontos do operador, ordenados; vazio para os outros atores
-          items:
-            type: integer
-            format: int64
     ErroResponse:
       type: object
       required:
@@ -4545,3 +4890,8 @@ components:
                 type: string
               mensagem:
                 type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

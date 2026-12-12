@@ -37,7 +37,7 @@ Cada integrante tem sete tarefas principais: uma de planejamento e seis de API. 
 - Felipe: migrações PostgreSQL e restrições conforme o DER aprovado (`API-02`).
 - Herbert: DTOs de erro, validação, paginação e convenções do contrato (`API-03`).
 
-Fixar versões compatíveis, usar Maven Wrapper, configuração por ambiente e migrações. Não instalar Spring Security/JWT apenas para iniciar: autenticação é extensão opcional. A seleção de ator de demonstração precisa ficar explícita e isolada no ambiente local.
+A preparação inicial utilizou contexto fictício. A evolução de dezembro usa Spring Security, login JWT e roles persistidas, conforme o contrato atual. Manter versões compatíveis, Maven Wrapper, configuração por ambiente e migrações.
 
 **Saída:** cada integrante consegue subir a mesma base em sua máquina, sem credenciais versionadas e com contrato comum. A migração e os serviços devem convergir antes da integração de funcionalidades dependentes.
 
@@ -78,6 +78,9 @@ coleta-seletiva-api/
     ColetaSeletivaApiApplication.java
     config/
       OpenApiConfig.java
+      SegurancaConfig.java
+    security/
+      UsuarioAutenticado.java
     controller/
       MaterialController.java
     services/
@@ -90,17 +93,21 @@ coleta-seletiva-api/
       operador/
       solicitacao/
       indicador/
-      paginacao/
-        PaginacaoService.java
+      auth/
+        AutenticacaoService.java
+        UsuarioService.java
     repository/
       MaterialRepository.java
     model/
       MaterialModel.java
       UnidadeMaterial.java
+      UsuarioModel.java
+      RoleModel.java
     dto/
+      auth/
+        LoginRequest.java
+        LoginResponse.java
       common/
-        PaginaResponse.java
-        PaginacaoRequest.java
         ErroResponse.java
         ErroCampoResponse.java
       morador/
@@ -126,13 +133,14 @@ coleta-seletiva-api/
 
 | Pacote | Responsabilidade e convenção |
 | --- | --- |
-| `config` | Configurações da aplicação, como OpenAPI. |
+| `config` | Configurações da aplicação, como OpenAPI e autorização de rotas pelo Spring Security. |
+| `security` | Identidade autenticada e tratamento de falhas de autenticação. |
 | `controller` | Endpoints REST, parâmetros HTTP, validação da entrada e encaminhamento ao Service. Nome: `<Funcionalidade>Controller`. |
 | `services/<funcionalidade>` | Regras de negócio, transações e conversão entre Request, Model e Response. Nome: `<Funcionalidade>Service`. |
 | `repository` | Acesso ao banco, consultas, filtros e paginação. Nome: `<Funcionalidade>Repository`. |
 | `model` | Entidades persistidas com JPA. Nome: `<Funcionalidade>Model`; relacionamentos e restrições seguem o DER. |
 | `dto/<funcionalidade>` | Objetos de entrada e saída daquela funcionalidade, com sufixos `Request` e `Response`. |
-| `dto/common` | DTOs reutilizados por funcionalidades diferentes, como a resposta de paginação. |
+| `dto/common` | DTOs reutilizados por funcionalidades diferentes, como as respostas de erro. Paginação usa `Page` do Spring. |
 | `exception` | Exceções da aplicação e tratamento global de erros. |
 
 Os nomes dos pacotes usam letras minúsculas e não têm acentos. Manter `services`, conforme a estrutura iniciada pela equipe. Controllers, Repositories e Models permanecem em suas camadas; o agrupamento por funcionalidade fica nos serviços e DTOs.
@@ -151,13 +159,20 @@ O módulo de materiais (API-05) substitui seus marcadores pelas classes acima. `
 - Controllers recebem Requests e devolvem Responses. A conversão entre DTOs e Models fica no Service; as regras de negócio também permanecem no Service. O contrato HTTP é definido pelos DTOs, sem devolver diretamente o grafo de entidades JPA.
 - DTOs não são entidades do banco e não recebem Repository próprio. Podem ser classes ou records, conforme os dados e validações necessários.
 
-### DTO comum de paginação
+### Paginação do Spring
 
-A implementação de `PaginaResponse<T>` pertence a `dto/common` e contém `content`, `page`, `size`, `totalElements` e `totalPages`, conforme [CONTRATO_API.md](CONTRATO_API.md). `PaginacaoRequest`, no mesmo pacote, representa os parâmetros de entrada e suas restrições.
+Controllers recebem `Pageable` com defaults em `@PageableDefault` e
+`@SortDefault`, validam os parâmetros e retornam `Page<Response>`.
+Services recebem o `Pageable`, consultam o repository e usam `Page.map`
+para converter os registros em DTOs. O PostgreSQL aplica filtros,
+ordenação e paginação na própria consulta. O campo de resposta que
+identifica a página é `number`.
 
-Exemplos de uso: `PaginaResponse<MaterialResponse>`, `PaginaResponse<PontoResponse>` e `PaginaResponse<SolicitacaoResumoResponse>`. Cada módulo deve reutilizar essa estrutura, em vez de criar um envelope de paginação próprio. O Controller valida `page` e `size`; o Service monta a consulta e a resposta; o Repository aplica filtros e paginação no banco. Filtros e contexto do ator precisam participar da consulta antes da paginação.
+O tamanho default é 20, com máximo de 100. Ordenações permitidas ficam
+nos controllers, com ID como desempate. A listagem agregada de indicadores
+usa a ordem definida no SQL. O [contrato](CONTRATO_API.md#paginação)
+documenta o formato atual.
 
-`PaginacaoService`, em `services/paginacao`, transforma o Request em `Pageable`, rejeita valores inválidos e acrescenta o ID como desempate da ordenação. Os serviços dos módulos podem recebê-lo por construtor e chamar `criarPageable(entrada, ordem)` antes de consultar o Repository. O método `PaginaResponse.de(pagina, conversor)` permite converter Models para Responses preservando os metadados da página.
 
 As respostas de erro também ficam em `dto/common`: `ErroResponse` contém `codigo`, `mensagem` e `errosCampos`, com cada campo representado por `ErroCampoResponse`. As exceções, seus códigos e o `GlobalExceptionHandler` ficam em `exception`. A configuração OpenAPI fica em `config/OpenApiConfig.java`.
 
@@ -168,7 +183,7 @@ O Git registra arquivos. Os pacotes ainda sem implementação usam **marcadores 
 - `services/<funcionalidade>/Teste<Funcionalidade>Service.java`;
 - `dto/<funcionalidade>/Teste<Funcionalidade>Request.java` e `Teste<Funcionalidade>Response.java`;
 
-O antigo `dto/common/TestePaginaResponse.java` e o marcador `exception/TesteException.java` foram substituídos pelas implementações reais de paginação e erros da API-03.
+Os arquivos usados apenas para marcar pastas foram removidos. As páginas usam os tipos do Spring e os erros seguem os DTOs e o handler comuns.
 
 Esses arquivos têm apenas a declaração do pacote e da classe. Não são serviços, endpoints, entidades ou testes automatizados; não possuem anotações do Spring/JPA, validações ou regras de negócio. Os marcadores existentes em `controller`, `repository` e `model` seguem a mesma finalidade. O marcador de serviço foi movido para `services/material`, seguindo o agrupamento adotado.
 
@@ -188,11 +203,11 @@ O workflow `.github/workflows/api-tests.yml` executa os testes das PRs que alter
 | Histórico | Registro relacionado à solicitação; incluir criação e cada mudança/tentativa | Rastreabilidade e demonstração dos cenários |
 | Concorrência | Versão otimista na solicitação; versão esperada em todas as mutações; conflito 409 | Evita sobrescrever atendimento com dados antigos |
 | Tempo | Eventos com offset e relógio injetável; comparar instantes | Agendamento futuro e testes determinísticos |
-| Ator no protótipo | Seleção de atores fictícios apenas em perfil local; contexto no backend | Demonstra os fluxos sem alegar autenticação |
+| Identidade e perfis | Login JWT, senha BCrypt e role vinculada à conta no banco | Permissões de rota centralizadas e escopo pelo usuário autenticado |
 | Segurança | DTO público só com dados de pontos/materiais; variáveis de ambiente | Sem vazar dados pessoais ou segredos |
-| Frontend | Proposta: HTML, CSS e JavaScript modular, sujeitos à orientação do professor | Permite escrever a interface manualmente; framework não é exigido pelo PDF |
+| Frontend | React Native com Expo e suporte web, conforme escolha da equipe | Navegador em 360 px e 1366 px e integração Bearer |
 
-As versões de Spring Boot e bibliotecas ainda não foram escolhidas. A compatibilidade com Java 21 deve ser verificada e registrada em `API-01`. Não adicionar mapas, login JWT, notificações, upload, roteirização, pagamentos ou aplicativo nativo antes de atender o obrigatório.
+As versões do backend estão registradas no README. A divisão da Unidade 2 e a escolha de React Native estão na [FE-01](https://github.com/GenissonEmilio/coleta-seletiva-frontend/issues/1).
 
 ## 6. Regras que não podem ficar para depois
 

@@ -139,6 +139,31 @@ class AutenticacaoIntegracaoTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("ENTRADA_INVALIDA"));
     }
 
+    @Test
+    void moradorAcessaSomenteSeuCadastroESeusEnderecos() throws Exception {
+        String token = cadastrar("maria@teste.exemplo.org");
+        cadastrar("joao@teste.exemplo.org");
+        Long maria = jdbc.queryForObject("select id from morador where email = ?", Long.class,
+                "maria@teste.exemplo.org");
+        Long joao = jdbc.queryForObject("select id from morador where email = ?", Long.class,
+                "joao@teste.exemplo.org");
+
+        mvc.perform(get("/api/v1/moradores/" + maria).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/moradores/" + joao).header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/moradores/" + maria + "/enderecos")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/moradores/" + joao + "/enderecos")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/materiais").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/publico/materiais").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
     private String cadastrar(String email) throws Exception {
         String resposta = mvc.perform(post("/api/v1/auth/cadastro").contentType(MediaType.APPLICATION_JSON)
                         .content(cadastro(email)))
