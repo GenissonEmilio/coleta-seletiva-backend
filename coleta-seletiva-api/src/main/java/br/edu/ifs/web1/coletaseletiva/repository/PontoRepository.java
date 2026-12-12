@@ -15,6 +15,8 @@ import br.edu.ifs.web1.coletaseletiva.model.PontoModel;
 
 public interface PontoRepository extends JpaRepository<PontoModel, Long> {
 
+    Optional<PontoModel> findFirstByNomeOrderByIdAsc(String nome);
+
     @Query("select p from PontoModel p where :ativo is null or p.ativo = :ativo")
     Page<PontoModel> listar(@Param("ativo") Boolean ativo, Pageable pageable);
 

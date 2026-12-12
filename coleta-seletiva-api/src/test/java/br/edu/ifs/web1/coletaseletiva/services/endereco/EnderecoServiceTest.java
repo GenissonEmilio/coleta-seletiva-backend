@@ -3,7 +3,6 @@ package br.edu.ifs.web1.coletaseletiva.services.endereco;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,8 +20,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import br.edu.ifs.web1.coletaseletiva.dto.common.ErroCampoResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import br.edu.ifs.web1.coletaseletiva.dto.endereco.EnderecoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.endereco.EnderecoResponse;
 import br.edu.ifs.web1.coletaseletiva.exception.EntradaInvalidaException;
@@ -31,7 +31,6 @@ import br.edu.ifs.web1.coletaseletiva.model.EnderecoModel;
 import br.edu.ifs.web1.coletaseletiva.model.MoradorModel;
 import br.edu.ifs.web1.coletaseletiva.repository.EnderecoRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.MoradorRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @ExtendWith(MockitoExtension.class)
 class EnderecoServiceTest {
@@ -46,7 +45,7 @@ class EnderecoServiceTest {
 
     @BeforeEach
     void criarService() {
-        service = new EnderecoService(enderecoRepository, moradorRepository, new PaginacaoService());
+        service = new EnderecoService(enderecoRepository, moradorRepository);
     }
 
     @Test
@@ -77,13 +76,17 @@ class EnderecoServiceTest {
     void listaOsEnderecosDoMoradorEmPagina() {
         EnderecoModel endereco = endereco(10L, morador(1L));
         when(moradorRepository.findById(1L)).thenReturn(Optional.of(morador(1L)));
-        when(enderecoRepository.findByMoradorId(eq(1L), any(Pageable.class)))
-                .thenAnswer(invocacao -> new PageImpl<>(List.of(endereco), invocacao.getArgument(1), 1));
+        Pageable pageable = PageRequest.of(2, 5, Sort.by("id"));
+        when(enderecoRepository.findByMoradorId(1L, pageable))
+                .thenAnswer(invocacao -> new PageImpl<>(List.of(endereco), invocacao.getArgument(1), 11));
 
-        PaginaResponse<EnderecoResponse> pagina = service.listar(1L, new PaginacaoRequest(0, 20));
+        Page<EnderecoResponse> pagina = service.listar(1L, pageable);
 
-        assertThat(pagina.content()).hasSize(1);
-        assertThat(pagina.totalElements()).isEqualTo(1);
+        assertThat(pagina.getContent()).hasSize(1);
+        assertThat(pagina.getTotalElements()).isEqualTo(11);
+        assertThat(pagina.getNumber()).isEqualTo(2);
+        assertThat(pagina.getSize()).isEqualTo(5);
+        verify(enderecoRepository).findByMoradorId(1L, pageable);
     }
 
     @Test

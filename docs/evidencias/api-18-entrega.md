@@ -17,7 +17,7 @@ python3 -B coleta-seletiva-api/scripts/validar_api.py --aceite
 python3 -B coleta-seletiva-api/scripts/desempenho_api.py --usar-jar-existente
 ```
 
-Neste notebook, os comandos foram executados com `codex-build`. A suíte executou 207 testes sem falhas e os oito cenários de aceite passaram. O roteiro de desempenho carregou [1.000 solicitações](../../coleta-seletiva-api/scripts/dados_desempenho.sql), 2.000 itens e 2.331 eventos, distribuídos entre seis situações, 20 moradores fictícios e dois pontos.
+Neste notebook, os comandos foram executados com um executor com limite de memória. A suíte executou 207 testes sem falhas e os oito cenários de aceite passaram. O roteiro de desempenho carregou [1.000 solicitações](../../coleta-seletiva-api/scripts/dados_desempenho.sql), 2.000 itens e 2.331 eventos, distribuídos entre seis situações, 20 moradores fictícios e dois pontos.
 
 O roteiro encerrou a JVM de PID 46534 e iniciou a de PID 46686 contra o mesmo banco. A API manteve a solicitação `DEMO-0006` na versão 3 com quatro eventos, as 1.000 solicitações nas listagens, os quatro atores do perfil `demo` e os totais:
 

@@ -59,7 +59,7 @@ import br.edu.ifs.web1.coletaseletiva.repository.SolicitacaoRepository;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-class SolicitacaoTransacaoIntegracaoTest {
+class SolicitacaoTransacaoIntegracaoTest extends AutenticacaoTesteSupport {
 
     private static final String MARCA = "Transacao API-10";
     private static final String EMAIL_OPERADOR = "transacao.api13.operador@exemplo.com";
@@ -120,6 +120,9 @@ class SolicitacaoTransacaoIntegracaoTest {
         jdbc.update("DELETE FROM ponto_material WHERE ponto_id IN (SELECT id FROM ponto_coleta WHERE nome = ?)",
                 MARCA);
         jdbc.update("DELETE FROM endereco WHERE morador_id IN (SELECT id FROM morador WHERE nome = ?)", MARCA);
+        jdbc.update("DELETE FROM usuario WHERE morador_id IN (SELECT id FROM morador WHERE nome = ?)", MARCA);
+        jdbc.update("DELETE FROM usuario WHERE operador_id IN (SELECT id FROM operador WHERE email = ?)",
+                EMAIL_OPERADOR);
         jdbc.update("DELETE FROM morador WHERE nome = ?", MARCA);
         jdbc.update("DELETE FROM material WHERE nome LIKE ?", MARCA + " %");
         jdbc.update("DELETE FROM operador_ponto WHERE operador_id IN (SELECT id FROM operador WHERE email = ?)",
@@ -142,8 +145,7 @@ class SolicitacaoTransacaoIntegracaoTest {
         doThrow(new IllegalStateException("falha simulada no histórico"))
                 .when(historicoRepository).save(any(HistoricoSolicitacaoModel.class));
 
-        mvc.perform(post("/api/v1/solicitacoes/" + id + "/cancelamento").header("X-Ator-Tipo", "MORADOR")
-                .header("X-Ator-Id", morador).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, post("/api/v1/solicitacoes/" + id + "/cancelamento").with(auth("MORADOR", morador)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"versao\":0,\"motivo\":\"Desisti\"}"))
                 .andExpect(status().isInternalServerError());
 
@@ -162,7 +164,7 @@ class SolicitacaoTransacaoIntegracaoTest {
         doThrow(new IllegalStateException("falha simulada no histórico"))
                 .when(historicoRepository).save(any(HistoricoSolicitacaoModel.class));
 
-        mvc.perform(acaoOperador(id, "conclusao", operador).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, acaoOperador(id, "conclusao", operador).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"versao\":2,\"itens\":[{\"materialId\":" + vidro + ",\"quantidadeEfetiva\":2}]}"))
                 .andExpect(status().isInternalServerError());
 
@@ -216,7 +218,7 @@ class SolicitacaoTransacaoIntegracaoTest {
 
     private MockHttpServletRequestBuilder acaoOperador(long id, String acao, long operador) {
         return post("/api/v1/solicitacoes/" + id + "/" + acao)
-                .header("X-Ator-Tipo", "OPERADOR").header("X-Ator-Id", operador);
+                .with(auth("OPERADOR", operador));
     }
 
     @Test
@@ -279,8 +281,8 @@ class SolicitacaoTransacaoIntegracaoTest {
             assertThat(solicitacaoRepository.findById(id).orElseThrow().getVersao()).isZero();
             try {
                 leituras.await(8, TimeUnit.SECONDS);
-                MockHttpServletResponse resposta = mvc.perform(put("/api/v1/solicitacoes/" + id + "/dados")
-                        .header("X-Ator-Tipo", "MORADOR").header("X-Ator-Id", morador)
+                MockHttpServletResponse resposta = performAdmin(mvc, put("/api/v1/solicitacoes/" + id + "/dados")
+                        .with(auth("MORADOR", morador))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(correcao(destino, quantidade, "0"))).andReturn().getResponse();
                 if (resposta.getStatus() >= 400) {
@@ -298,8 +300,7 @@ class SolicitacaoTransacaoIntegracaoTest {
     void correcaoComVersaoInvalidaRetorna400SemGravar(String versao) throws Exception {
         long id = idDe(criar(item(vidro, "2")).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString());
-        mvc.perform(put("/api/v1/solicitacoes/" + id + "/dados").header("X-Ator-Tipo", "MORADOR")
-                .header("X-Ator-Id", morador).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, put("/api/v1/solicitacoes/" + id + "/dados").with(auth("MORADOR", morador)).contentType(MediaType.APPLICATION_JSON)
                 .content(correcao(endereco, "3", versao)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("ENTRADA_INVALIDA"));
@@ -330,11 +331,11 @@ class SolicitacaoTransacaoIntegracaoTest {
         long id = criarEInformarSituacao(situacao);
         enviar(put("/api/v1/pontos/" + ponto + "/materiais/" + papel), "{}");
 
-        mvc.perform(inativacaoDoPonto()).andExpect(status().isConflict())
+        performAdmin(mvc, inativacaoDoPonto()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("PONTO_COM_SOLICITACOES_ABERTAS"));
-        mvc.perform(remocaoDoVidro()).andExpect(status().isConflict())
+        performAdmin(mvc, remocaoDoVidro()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("PONTO_COM_SOLICITACOES_ABERTAS"));
-        mvc.perform(delete("/api/v1/pontos/" + ponto + "/materiais/" + papel)).andExpect(status().isNoContent());
+        performAdmin(mvc, delete("/api/v1/pontos/" + ponto + "/materiais/" + papel)).andExpect(status().isNoContent());
 
         assertThat(jdbc.queryForObject("SELECT ativo FROM ponto_coleta WHERE id = ?", Boolean.class, ponto)).isTrue();
         assertThat(jdbc.queryForObject("SELECT material_id FROM ponto_material WHERE ponto_id = ?", Long.class, ponto))
@@ -348,8 +349,8 @@ class SolicitacaoTransacaoIntegracaoTest {
     void finaisPermitemAlteracaoEPreservamItensEHistorico(String situacao) throws Exception {
         long id = criarEInformarSituacao(situacao);
 
-        mvc.perform(inativacaoDoPonto()).andExpect(status().isOk()).andExpect(jsonPath("$.ativo").value(false));
-        mvc.perform(remocaoDoVidro()).andExpect(status().isNoContent());
+        performAdmin(mvc, inativacaoDoPonto()).andExpect(status().isOk()).andExpect(jsonPath("$.ativo").value(false));
+        performAdmin(mvc, remocaoDoVidro()).andExpect(status().isNoContent());
 
         assertThat(jdbc.queryForObject("SELECT situacao FROM solicitacao WHERE id = ?", String.class, id))
                 .isEqualTo(situacao);
@@ -367,7 +368,7 @@ class SolicitacaoTransacaoIntegracaoTest {
     @Test
     void moradorInativoMantemRegistrosEDeixaDeOperarNoContexto() throws Exception {
         criar(item(vidro, "2")).andExpect(status().isCreated());
-        mvc.perform(patch("/api/v1/moradores/" + morador + "/situacao")
+        performAdmin(mvc, patch("/api/v1/moradores/" + morador + "/situacao")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"ativo\":false}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.ativo").value(false));
 
@@ -430,7 +431,7 @@ class SolicitacaoTransacaoIntegracaoTest {
 
     private MockHttpServletResponse executar(MockHttpServletRequestBuilder requisicao) {
         try {
-            return mvc.perform(requisicao).andReturn().getResponse();
+            return performAdmin(mvc, requisicao).andReturn().getResponse();
         } catch (Exception e) {
             throw new IllegalStateException("Falha ao executar a requisição concorrente", e);
         }
@@ -482,12 +483,11 @@ class SolicitacaoTransacaoIntegracaoTest {
     }
 
     private ResultActions criar(String itens) throws Exception {
-        return mvc.perform(requisicaoCriacao(itens));
+        return performAdmin(mvc, requisicaoCriacao(itens));
     }
 
     private MockHttpServletRequestBuilder requisicaoCriacao(String itens) {
-        return post("/api/v1/solicitacoes").header("X-Ator-Tipo", "MORADOR")
-                .header("X-Ator-Id", morador).contentType(MediaType.APPLICATION_JSON)
+        return post("/api/v1/solicitacoes").with(auth("MORADOR", morador)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"enderecoId\":" + endereco + ",\"pontoId\":" + ponto + ",\"itens\":[" + itens + "]}");
     }
 
@@ -496,7 +496,7 @@ class SolicitacaoTransacaoIntegracaoTest {
     }
 
     private String enviar(MockHttpServletRequestBuilder requisicao, String corpo) throws Exception {
-        return mvc.perform(requisicao.contentType(MediaType.APPLICATION_JSON).content(corpo))
+        return performAdmin(mvc, requisicao.contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
     }
 

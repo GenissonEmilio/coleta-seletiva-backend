@@ -10,6 +10,9 @@ Modelo relacional da primeira unidade (issue #2, PLAN-02). Requisitos cobertos: 
 
 ```mermaid
 erDiagram
+    ROLE ||--o{ USUARIO : define
+    MORADOR o|--o| USUARIO : possui_conta
+    OPERADOR o|--o| USUARIO : possui_conta
     MORADOR ||--o{ ENDERECO : possui
     MORADOR ||--o{ SOLICITACAO : faz
     ENDERECO ||--o{ SOLICITACAO : "origem da copia"
@@ -305,3 +308,17 @@ A combinar entre os três antes da primeira migração definitiva.
 - Formato e geração do protocolo (o PDF só exige que seja único).
 - Tamanhos dos `varchar` (valores propostos acima).
 - Aprovação deste modelo pelos três integrantes.
+
+
+## Contas e perfis — migração V9
+
+`role` armazena os perfis ADMINISTRADOR, MORADOR e OPERADOR.
+`usuario` tem ID, e-mail normalizado único, `senha_hash` BCrypt, atividade,
+FK obrigatória `role_id` e vínculos opcionais únicos `morador_id` e
+`operador_id`. A role determina qual vínculo é exigido no serviço.
+As FKs preservam os cadastros e contas relacionadas.
+
+A migração é aditiva. Cadastros anteriores recebem contas por associação
+administrativa ou pela configuração local do perfil demo. O JWT contém
+identificação, emissor e datas. O perfil e os vínculos usados na autorização
+são consultados no banco a cada requisição.

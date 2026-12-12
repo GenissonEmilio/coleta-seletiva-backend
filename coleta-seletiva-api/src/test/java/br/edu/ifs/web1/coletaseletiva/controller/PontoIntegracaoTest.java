@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class PontoIntegracaoTest {
+class PontoIntegracaoTest extends AutenticacaoTesteSupport {
 
     private static final String BASE = "{\"nome\":\"Ecoponto Centro\",\"logradouro\":\"Rua das Flores\","
             + "\"numero\":\"120\",\"bairro\":\"Centro\",\"municipio\":\"Cidade Teste\",\"uf\":\"se\","
@@ -36,13 +36,13 @@ class PontoIntegracaoTest {
 
     @Test
     void cadastroValidoPersisteEPodeSerConsultado() throws Exception {
-        String resposta = mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(PONTO))
+        String resposta = performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(PONTO))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(resposta, "$.id")).longValue();
 
-        mvc.perform(get("/api/v1/pontos/" + id))
+        performAdmin(mvc, get("/api/v1/pontos/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Ecoponto Centro"))
                 .andExpect(jsonPath("$.uf").value("SE"))
@@ -53,7 +53,7 @@ class PontoIntegracaoTest {
 
     @Test
     void pontoSemNomeNemEnderecoERejeitado() throws Exception {
-        mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"recolhimentoDomiciliar\":true}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("ENTRADA_INVALIDA"))
@@ -63,7 +63,7 @@ class PontoIntegracaoTest {
 
     @Test
     void recolhimentoDomiciliarAusenteERejeitado() throws Exception {
-        mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(SEM_RECOLHIMENTO))
+        performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(SEM_RECOLHIMENTO))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("recolhimentoDomiciliar"));
     }
@@ -72,14 +72,14 @@ class PontoIntegracaoTest {
     void inativarEReativarPreservaOPonto() throws Exception {
         long id = cadastrarPonto();
 
-        mvc.perform(patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ativo\":false}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ativo").value(false));
-        mvc.perform(get("/api/v1/pontos/" + id))
+        performAdmin(mvc, get("/api/v1/pontos/" + id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ativo").value(false));
-        mvc.perform(patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ativo\":true}"))
                 .andExpect(jsonPath("$.ativo").value(true));
     }
@@ -87,10 +87,10 @@ class PontoIntegracaoTest {
     @Test
     void atualizarAlteraOsDadosSemMudarASituacao() throws Exception {
         long id = cadastrarPonto();
-        mvc.perform(patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ativo\":false}"));
 
-        mvc.perform(put("/api/v1/pontos/" + id).contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, put("/api/v1/pontos/" + id).contentType(MediaType.APPLICATION_JSON)
                         .content(PONTO.replace("Ecoponto Centro", "Ecoponto Norte")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Ecoponto Norte"))
@@ -101,11 +101,11 @@ class PontoIntegracaoTest {
     void situacaoSemAtivoERejeitadaSemInativarPorAcidente() throws Exception {
         long id = cadastrarPonto();
 
-        mvc.perform(patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/pontos/" + id + "/situacao").contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("ativo"));
-        mvc.perform(get("/api/v1/pontos/" + id))
+        performAdmin(mvc, get("/api/v1/pontos/" + id))
                 .andExpect(jsonPath("$.ativo").value(true));
     }
 
@@ -114,18 +114,18 @@ class PontoIntegracaoTest {
         cadastrarPonto("Ecoponto Sul");
         long norte = cadastrarPonto("Ecoponto Norte");
         cadastrarPonto("Ecoponto Centro");
-        mvc.perform(patch("/api/v1/pontos/" + norte + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/pontos/" + norte + "/situacao").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ativo\":false}"));
 
-        mvc.perform(get("/api/v1/pontos").param("page", "0").param("size", "1"))
+        performAdmin(mvc, get("/api/v1/pontos").param("page", "0").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].nome").value("Ecoponto Centro"))
                 .andExpect(jsonPath("$.totalElements").value(3));
-        mvc.perform(get("/api/v1/pontos").param("ativo", "false"))
+        performAdmin(mvc, get("/api/v1/pontos").param("ativo", "false"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(norte))
                 .andExpect(jsonPath("$.totalElements").value(1));
-        mvc.perform(get("/api/v1/pontos").param("ativo", "true").param("page", "1").param("size", "1"))
+        performAdmin(mvc, get("/api/v1/pontos").param("ativo", "true").param("page", "1").param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].nome").value("Ecoponto Sul"))
                 .andExpect(jsonPath("$.totalElements").value(2));
@@ -133,10 +133,10 @@ class PontoIntegracaoTest {
 
     @Test
     void pontoInexistenteResponde404() throws Exception {
-        mvc.perform(get("/api/v1/pontos/999999"))
+        performAdmin(mvc, get("/api/v1/pontos/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("REGISTRO_NAO_ENCONTRADO"));
-        mvc.perform(patch("/api/v1/pontos/999999/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/pontos/999999/situacao").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ativo\":false}"))
                 .andExpect(status().isNotFound());
     }
@@ -146,7 +146,7 @@ class PontoIntegracaoTest {
     }
 
     private long cadastrarPonto(String nome) throws Exception {
-        String resposta = mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON)
+        String resposta = performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON)
                         .content(PONTO.replace("Ecoponto Centro", nome)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();

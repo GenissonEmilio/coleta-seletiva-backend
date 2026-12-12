@@ -32,7 +32,6 @@ public class MoradorService {
         return converter(salvar(morador));
     }
 
-    @Transactional(readOnly = true)
     public MoradorResponse buscar(Long id) {
         return converter(buscarModel(id));
     }

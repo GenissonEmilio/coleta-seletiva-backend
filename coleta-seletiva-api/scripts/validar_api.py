@@ -23,7 +23,10 @@ USUARIO = "coleta_validacao"
 BANCO_TESTES = "coleta_testes"
 BANCO_ACEITE = "coleta_aceite"
 HTTP = build_opener(ProxyHandler({}))
-ADMIN = {"X-Ator-Tipo": "ADMINISTRADOR"}
+ADMIN = {}
+EMAIL_ADMIN = "admin.validacao@example.org"
+SENHA_VALIDACAO = secrets.token_urlsafe(24)
+CHAVE_JWT = secrets.token_urlsafe(48)
 
 
 def verificar(condicao, mensagem):
@@ -32,7 +35,7 @@ def verificar(condicao, mensagem):
 
 
 def requisitar(base, metodo, caminho, esperado, corpo=None, ator=None):
-    cabecalhos = dict(ator or {})
+    cabecalhos = dict(ADMIN if ator is None else ator)
     dados = None
     if corpo is not None:
         cabecalhos["Content-Type"] = "application/json"
@@ -50,16 +53,44 @@ def requisitar(base, metodo, caminho, esperado, corpo=None, ator=None):
     return json.loads(conteudo, parse_float=Decimal) if conteudo else None
 
 
+def autenticar(base, email, senha):
+    resposta = requisitar(base, "POST", "/api/v1/auth/login", 200,
+                          {"email": email, "senha": senha}, ator={})
+    return {"Authorization": "Bearer " + resposta["token"]}
+
+
+def autenticar_admin(base):
+    # O Tomcat pode aceitar HTTP enquanto os ApplicationRunners criam as contas iniciais.
+    for tentativa in range(30):
+        try:
+            cabecalhos = autenticar(base, EMAIL_ADMIN, SENHA_VALIDACAO)
+            ADMIN.clear()
+            ADMIN.update(cabecalhos)
+            return
+        except RuntimeError:
+            if tentativa == 29:
+                raise
+            time.sleep(0.2)
+
+
+def criar_acesso(api, base, tipo, ator_id, email):
+    campo = "moradorId" if tipo == "MORADOR" else "operadorId"
+    api("POST", "/usuarios", 201,
+        {"email": email, "senha": SENHA_VALIDACAO, "role": tipo, campo: ator_id}, ADMIN)
+    return autenticar(base, email, SENHA_VALIDACAO)
+
+
 @contextmanager
-def postgres():
+def postgres(memoria_mib=512):
     nome = "coleta-validacao-" + secrets.token_hex(4)
     senha = secrets.token_urlsafe(24)
     ambiente = dict(os.environ, POSTGRES_USER=USUARIO, POSTGRES_DB=BANCO_TESTES, POSTGRES_PASSWORD=senha)
     subprocess.run([
         "docker", "run", "--rm", "-d", "--name", nome, "--label", "org.coletaseletiva.validacao=true",
-        "--memory=512m", "--memory-swap=512m", "--cpus=1", "--pids-limit=128",
+        f"--memory={memoria_mib}m", f"--memory-swap={memoria_mib}m", "--cpus=1", "--pids-limit=128",
         "--tmpfs", "/var/lib/postgresql/data:rw,size=256m", "-p", "127.0.0.1::5432",
         "-e", "POSTGRES_USER", "-e", "POSTGRES_DB", "-e", "POSTGRES_PASSWORD", "postgres:17",
+        *(["postgres", "-c", "shared_buffers=32MB"] if memoria_mib < 512 else []),
     ], env=ambiente, check=True, stdout=subprocess.DEVNULL)
     try:
         for _ in range(45):
@@ -81,10 +112,13 @@ def ambiente_spring(porta, senha, banco):
     # Evita que as configurações locais da IDE ou de outro projeto escolham o banco dos testes.
     ignoradas = {"JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "MAVEN_ARGS", "MAVEN_OPTS"}
     ambiente = {k: v for k, v in os.environ.items()
-                if not k.startswith(("SPRING_", "SERVER_")) and k not in ignoradas}
+                if not k.startswith(("SPRING_", "SERVER_", "APP_ADMIN_", "DEMO_", "JWT_"))
+                and k not in ignoradas}
     ambiente.update(SPRING_DATASOURCE_URL=f"jdbc:postgresql://127.0.0.1:{porta}/{banco}",
                     SPRING_DATASOURCE_USERNAME=USUARIO, SPRING_DATASOURCE_PASSWORD=senha,
-                    MAVEN_OPTS="-Xmx384m -XX:ActiveProcessorCount=2")
+                    MAVEN_OPTS="-Xmx384m -XX:ActiveProcessorCount=2",
+                    APP_ADMIN_EMAIL=EMAIL_ADMIN, APP_ADMIN_PASSWORD=SENHA_VALIDACAO,
+                    DEMO_PASSWORD=SENHA_VALIDACAO, JWT_SECRET=CHAVE_JWT)
     return ambiente
 
 
@@ -162,8 +196,9 @@ def executar_fluxo(api, container):
     operador_id = api("POST", "/operadores", 201,
                       {"nome": "Operador de aceite", "email": "operador.aceite@exemplo.com"}, ADMIN)["id"]
     api("PUT", f"/operadores/{operador_id}/pontos/{ponto}", 201, ator=ADMIN)
-    morador = {"X-Ator-Tipo": "MORADOR", "X-Ator-Id": str(morador_id)}
-    operador = {"X-Ator-Tipo": "OPERADOR", "X-Ator-Id": str(operador_id)}
+    base = api.args[0].removesuffix("/api/v1")
+    morador = criar_acesso(api, base, "MORADOR", morador_id, "morador.aceite@exemplo.com")
+    operador = criar_acesso(api, base, "OPERADOR", operador_id, "operador.aceite@exemplo.com")
     itens = [{"materialId": papel, "quantidadeEstimada": 4.5},
              {"materialId": plastico, "quantidadeEstimada": 6}]
 
@@ -286,11 +321,13 @@ def aceite(container, porta, senha):
     with tempfile.TemporaryDirectory(prefix="coleta-aceite-") as diretorio:
         pasta = Path(diretorio)
         with servidor(jar, ambiente, pasta) as (base, pid_inicial):
+            autenticar_admin(base)
             rotas = requisitar(base, "GET", "/v3/api-docs", 200)["paths"]
             verificar("/api/v1/solicitacoes/{id}/conclusao" in rotas and "/api/v1/indicadores/recolhimentos" in rotas,
                       "O roteiro de aceite requer a API-13 e a API-16 integradas no checkout.")
             dados = executar_fluxo(partial(requisitar, base + "/api/v1"), container)
         with servidor(jar, ambiente, pasta) as (base, pid_reinicio):
+            autenticar_admin(base)
             verificar(pid_reinicio != pid_inicial, "O segundo servidor precisa ser um novo processo.")
             conferir_reinicio(partial(requisitar, base + "/api/v1"), *dados)
             resultado(8, f"OK | PID {pid_inicial} → {pid_reinicio}, três solicitações relidas. "

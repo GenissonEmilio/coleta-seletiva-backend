@@ -3,14 +3,12 @@ package br.edu.ifs.web1.coletaseletiva.services.operador;
 import java.util.Comparator;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.operador.OperadorRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.operador.OperadorResponse;
 import br.edu.ifs.web1.coletaseletiva.exception.CodigoErro;
@@ -20,20 +18,16 @@ import br.edu.ifs.web1.coletaseletiva.model.OperadorModel;
 import br.edu.ifs.web1.coletaseletiva.model.PontoModel;
 import br.edu.ifs.web1.coletaseletiva.repository.OperadorRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.PontoRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @Service
 public class OperadorService {
 
     private final OperadorRepository operadorRepository;
     private final PontoRepository pontoRepository;
-    private final PaginacaoService paginacaoService;
 
-    public OperadorService(OperadorRepository operadorRepository, PontoRepository pontoRepository,
-            PaginacaoService paginacaoService) {
+    public OperadorService(OperadorRepository operadorRepository, PontoRepository pontoRepository) {
         this.operadorRepository = operadorRepository;
         this.pontoRepository = pontoRepository;
-        this.paginacaoService = paginacaoService;
     }
 
     /** Resposta do PUT do vínculo: o operador atualizado e se o vínculo foi criado agora (201) ou já existia (200). */
@@ -51,9 +45,8 @@ public class OperadorService {
     }
 
     @Transactional(readOnly = true)
-    public PaginaResponse<OperadorResponse> listar(PaginacaoRequest entrada) {
-        Pageable pagina = paginacaoService.criarPageable(entrada, Sort.by(Sort.Order.asc("nome").ignoreCase()));
-        return PaginaResponse.de(operadorRepository.findAll(pagina), this::converter);
+    public Page<OperadorResponse> listar(Pageable pagina) {
+        return operadorRepository.findAll(pagina).map(this::converter);
     }
 
     @Transactional(readOnly = true)

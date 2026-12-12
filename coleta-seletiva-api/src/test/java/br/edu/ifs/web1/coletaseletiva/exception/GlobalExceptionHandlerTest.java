@@ -32,13 +32,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
+import org.springframework.data.domain.Page;
 
 /** Testa o formato de erro sem banco de dados, com um controller que existe só nos testes. */
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.TesteController.class)
-@Import({ GlobalExceptionHandler.class, GlobalExceptionHandlerTest.TesteController.class, PaginacaoService.class })
+@Import({ GlobalExceptionHandler.class, GlobalExceptionHandlerTest.TesteController.class })
 class GlobalExceptionHandlerTest {
 
     @Autowired
@@ -142,7 +140,7 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/teste/pagina"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(20)))
-                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.number").value(0))
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.totalElements").value(45))
                 .andExpect(jsonPath("$.totalPages").value(3));
@@ -160,7 +158,7 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/teste/pagina").param("page", "3").param("size", "20"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(0)))
-                .andExpect(jsonPath("$.page").value(3))
+                .andExpect(jsonPath("$.number").value(3))
                 .andExpect(jsonPath("$.totalElements").value(45))
                 .andExpect(jsonPath("$.totalPages").value(3));
     }
@@ -201,12 +199,6 @@ class GlobalExceptionHandlerTest {
     @RequestMapping("/teste")
     static class TesteController {
 
-        private final PaginacaoService paginacaoService;
-
-        TesteController(PaginacaoService paginacaoService) {
-            this.paginacaoService = paginacaoService;
-        }
-
         record ItemTesteRequest(@NotNull @Positive BigDecimal quantidadeEstimada) {
         }
 
@@ -245,18 +237,16 @@ class GlobalExceptionHandlerTest {
         }
 
         @GetMapping("/pagina")
-        public PaginaResponse<Integer> pagina(
+        public Page<Integer> pagina(
                 @org.springframework.web.bind.annotation.RequestParam(
-                        defaultValue = PaginacaoRequest.PAGE_PADRAO) int page,
+                        defaultValue = "0") @jakarta.validation.constraints.Min(0) int page,
                 @org.springframework.web.bind.annotation.RequestParam(
-                        defaultValue = PaginacaoRequest.SIZE_PADRAO) int size) {
-            var pageable = paginacaoService.criarPageable(new PaginacaoRequest(page, size),
-                    org.springframework.data.domain.Sort.by("id"));
+                        defaultValue = "20") @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) int size,
+                @org.springframework.data.web.PageableDefault(size = 20, sort = "id") org.springframework.data.domain.Pageable pageable) {
             List<Integer> todos = java.util.stream.IntStream.range(0, 45).boxed().toList();
             int de = (int) Math.min(pageable.getOffset(), todos.size());
             int ate = Math.min(de + pageable.getPageSize(), todos.size());
-            return PaginaResponse
-                    .de(new org.springframework.data.domain.PageImpl<>(todos.subList(de, ate), pageable, todos.size()));
+            return new org.springframework.data.domain.PageImpl<>(todos.subList(de, ate), pageable, todos.size());
         }
     }
 }

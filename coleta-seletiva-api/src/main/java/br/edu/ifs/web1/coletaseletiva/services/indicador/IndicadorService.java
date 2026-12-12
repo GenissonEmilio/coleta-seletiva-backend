@@ -7,27 +7,22 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import br.edu.ifs.web1.coletaseletiva.dto.indicador.RecolhimentoPorMaterialResponse;
 import br.edu.ifs.web1.coletaseletiva.dto.indicador.SolicitacoesPorSituacaoResponse;
 import br.edu.ifs.web1.coletaseletiva.exception.EntradaInvalidaException;
 import br.edu.ifs.web1.coletaseletiva.model.SituacaoSolicitacao;
 import br.edu.ifs.web1.coletaseletiva.repository.SolicitacaoRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @Service
-@Transactional(readOnly = true)
 public class IndicadorService {
 
     private final SolicitacaoRepository solicitacaoRepository;
-    private final PaginacaoService paginacaoService;
 
-    public IndicadorService(SolicitacaoRepository solicitacaoRepository, PaginacaoService paginacaoService) {
+    public IndicadorService(SolicitacaoRepository solicitacaoRepository) {
         this.solicitacaoRepository = solicitacaoRepository;
-        this.paginacaoService = paginacaoService;
     }
 
     public List<SolicitacoesPorSituacaoResponse> contarSolicitacoes(OffsetDateTime inicio, OffsetDateTime fim) {
@@ -40,11 +35,10 @@ public class IndicadorService {
                 .toList();
     }
 
-    public PaginaResponse<RecolhimentoPorMaterialResponse> somarRecolhimentos(
-            OffsetDateTime inicio, OffsetDateTime fim, PaginacaoRequest entrada) {
+    public Page<RecolhimentoPorMaterialResponse> somarRecolhimentos(
+            OffsetDateTime inicio, OffsetDateTime fim, Pageable pagina) {
         validarPeriodo(inicio, fim);
-        return PaginaResponse.de(solicitacaoRepository.somarRecolhimentos(
-                inicio, fim, paginacaoService.criarPageable(entrada)));
+        return solicitacaoRepository.somarRecolhimentos(inicio, fim, pagina);
     }
 
     private void validarPeriodo(OffsetDateTime inicio, OffsetDateTime fim) {

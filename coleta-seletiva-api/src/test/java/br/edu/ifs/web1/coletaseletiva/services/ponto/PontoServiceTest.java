@@ -26,7 +26,6 @@ import br.edu.ifs.web1.coletaseletiva.exception.RegraNegocioException;
 import br.edu.ifs.web1.coletaseletiva.model.PontoModel;
 import br.edu.ifs.web1.coletaseletiva.repository.PontoRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.SolicitacaoRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @ExtendWith(MockitoExtension.class)
 class PontoServiceTest {
@@ -37,14 +36,11 @@ class PontoServiceTest {
     @Mock
     private SolicitacaoRepository solicitacaoRepository;
 
-    @Mock
-    private PaginacaoService paginacaoService;
-
     private PontoService service;
 
     @BeforeEach
     void criarService() {
-        service = new PontoService(pontoRepository, solicitacaoRepository, paginacaoService);
+        service = new PontoService(pontoRepository, solicitacaoRepository);
     }
 
     @Test

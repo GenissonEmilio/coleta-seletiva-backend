@@ -14,8 +14,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.SortDefault;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import br.edu.ifs.web1.coletaseletiva.exception.EntradaInvalidaException;
 import br.edu.ifs.web1.coletaseletiva.dto.pontomaterial.PontoMaterialRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.pontomaterial.PontoMaterialResponse;
 import br.edu.ifs.web1.coletaseletiva.services.pontomaterial.PontoMaterialService;
@@ -46,10 +54,23 @@ public class PontoMaterialController {
 
     @GetMapping
     @Operation(summary = "Lista os materiais aceitos pelo ponto, por nome, com unidade, orientação e limite")
-    public PaginaResponse<PontoMaterialResponse> listar(@PathVariable Long pontoId,
-            @RequestParam(defaultValue = PaginacaoRequest.PAGE_PADRAO) int page,
-            @RequestParam(defaultValue = PaginacaoRequest.SIZE_PADRAO) int size) {
-        return pontoMaterialService.listar(pontoId, new PaginacaoRequest(page, size));
+    public Page<PontoMaterialResponse> listar(@PathVariable Long pontoId,
+            // Valida valores brutos: o resolver Pageable normaliza números fora do intervalo.
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @PageableDefault(size = 20)
+            @SortDefault.SortDefaults({@SortDefault(sort = "material.nome", caseSensitive = false),
+                    @SortDefault(sort = "id")}) @ParameterObject Pageable pageable) {
+        if (pageable.getSort().stream()
+                .anyMatch(order -> !java.util.Set.of("material.nome", "id").contains(order.getProperty()))) {
+            throw new EntradaInvalidaException("sort", "campo de ordenação não permitido");
+        }
+        if (pageable.getSort().getOrderFor("id") == null) {
+            pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                    pageable.getSort().and(Sort.by("id")));
+        }
+
+        return pontoMaterialService.listar(pontoId, pageable);
     }
 
     @DeleteMapping("/{materialId}")

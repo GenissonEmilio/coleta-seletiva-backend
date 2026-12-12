@@ -15,7 +15,7 @@ class ContextoServiceTest {
     private static final long PONTO_A = 1L;
     private static final long PONTO_B = 2L;
 
-    private final ContextoService service = new ContextoService(null, null);
+    private final ContextoService service = new ContextoService(null);
 
     private final ContextoAtor admin = new ContextoAtor(TipoAtor.ADMINISTRADOR, null, "Administrador", Set.of());
     private final ContextoAtor operadorDoPontoA = new ContextoAtor(TipoAtor.OPERADOR, 10L, "Ana", Set.of(PONTO_A));

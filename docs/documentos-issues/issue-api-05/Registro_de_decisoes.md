@@ -53,7 +53,6 @@ Comando executado em `coleta-seletiva-api/`, com as três variáveis `SPRING_DAT
 
 ```bash
 MAVEN_OPTS="-Xmx384m -XX:ActiveProcessorCount=2" \
-  /home/genissonemilio/.local/bin/codex-build --memory-mib 1280 -- \
   sh ./mvnw -B -ntp -T 1 test \
   -DargLine="-Xmx384m -XX:ActiveProcessorCount=2" \
   -DforkCount=1 -DreuseForks=true
