@@ -81,15 +81,16 @@ def criar_acesso(api, base, tipo, ator_id, email):
 
 
 @contextmanager
-def postgres():
+def postgres(memoria_mib=512):
     nome = "coleta-validacao-" + secrets.token_hex(4)
     senha = secrets.token_urlsafe(24)
     ambiente = dict(os.environ, POSTGRES_USER=USUARIO, POSTGRES_DB=BANCO_TESTES, POSTGRES_PASSWORD=senha)
     subprocess.run([
         "docker", "run", "--rm", "-d", "--name", nome, "--label", "org.coletaseletiva.validacao=true",
-        "--memory=512m", "--memory-swap=512m", "--cpus=1", "--pids-limit=128",
+        f"--memory={memoria_mib}m", f"--memory-swap={memoria_mib}m", "--cpus=1", "--pids-limit=128",
         "--tmpfs", "/var/lib/postgresql/data:rw,size=256m", "-p", "127.0.0.1::5432",
         "-e", "POSTGRES_USER", "-e", "POSTGRES_DB", "-e", "POSTGRES_PASSWORD", "postgres:17",
+        *(["postgres", "-c", "shared_buffers=32MB"] if memoria_mib < 512 else []),
     ], env=ambiente, check=True, stdout=subprocess.DEVNULL)
     try:
         for _ in range(45):
