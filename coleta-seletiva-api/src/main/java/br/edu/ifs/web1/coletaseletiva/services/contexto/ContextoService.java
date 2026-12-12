@@ -1,6 +1,5 @@
 package br.edu.ifs.web1.coletaseletiva.services.contexto;
 
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -8,47 +7,62 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import br.edu.ifs.web1.coletaseletiva.exception.AcessoNegadoException;
-import br.edu.ifs.web1.coletaseletiva.model.MoradorModel;
 import br.edu.ifs.web1.coletaseletiva.model.OperadorModel;
 import br.edu.ifs.web1.coletaseletiva.model.PontoModel;
-import br.edu.ifs.web1.coletaseletiva.repository.MoradorRepository;
-import br.edu.ifs.web1.coletaseletiva.repository.OperadorRepository;
+import br.edu.ifs.web1.coletaseletiva.repository.UsuarioRepository;
+import br.edu.ifs.web1.coletaseletiva.model.UsuarioModel;
+import br.edu.ifs.web1.coletaseletiva.security.UsuarioAutenticado;
+import org.springframework.security.core.context.SecurityContextHolder;
 
-/**
- * Contexto de demonstração (seção 3 do PDF): o cliente escolhe um ator fictício pelos cabeçalhos
- * X-Ator-Tipo e X-Ator-Id, e o backend confere no banco quem ele é e a quais pontos está vinculado.
- *
- * ATENÇÃO: isto é simulação, não autenticação. Qualquer cliente pode enviar qualquer id.
- * Não usar em produção; se houver login, trocar por identidade autenticada (Spring Security).
- */
+/** Contexto e permissões de negócio da conta autenticada, com vínculos conferidos no banco. */
 @Service
 public class ContextoService {
 
-    public static final String CABECALHO_TIPO = "X-Ator-Tipo";
-    public static final String CABECALHO_ID = "X-Ator-Id";
+    private final UsuarioRepository usuarioRepository;
 
-    private final MoradorRepository moradorRepository;
-    private final OperadorRepository operadorRepository;
-
-    public ContextoService(MoradorRepository moradorRepository, OperadorRepository operadorRepository) {
-        this.moradorRepository = moradorRepository;
-        this.operadorRepository = operadorRepository;
+    public ContextoService(UsuarioRepository usuarioRepository) {
+        this.usuarioRepository = usuarioRepository;
     }
 
-    /** Ausente, tipo inválido, id inexistente ou ator inativo: 403, sem dizer qual foi o motivo. */
+    /** Usa somente a identidade autenticada. Cabeçalhos enviados pelo cliente não selecionam ator. */
     @Transactional(readOnly = true)
-    public ContextoAtor resolver(String tipo, Long id) {
-        return switch (converterTipo(tipo)) {
-            case ADMINISTRADOR -> new ContextoAtor(TipoAtor.ADMINISTRADOR, null, "Administrador", Set.of());
-            case MORADOR -> moradorRepository.findById(exigirId(id))
-                    .filter(MoradorModel::isAtivo)
-                    .map(morador -> new ContextoAtor(TipoAtor.MORADOR, morador.getId(), morador.getNome(), Set.of()))
-                    .orElseThrow(ContextoService::atorDesconhecido);
-            case OPERADOR -> operadorRepository.findById(exigirId(id))
-                    .filter(OperadorModel::isAtivo)
-                    .map(ContextoService::contextoDoOperador)
-                    .orElseThrow(ContextoService::atorDesconhecido);
+    public ContextoAtor resolver() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw atorDesconhecido();
+        }
+        if (auth.getPrincipal() instanceof UsuarioAutenticado usuario) {
+            return usuario.contexto();
+        }
+        try {
+            return resolverUsuario(Long.parseLong(auth.getName())).contexto();
+        } catch (NumberFormatException ex) {
+            throw atorDesconhecido();
+        }
+    }
+
+    /** Chamado pelo resource server a cada requisição, sem confiar em role gravada no JWT. */
+    @Transactional(readOnly = true)
+    public UsuarioAutenticado resolverUsuario(Long usuarioId) {
+        var usuario = usuarioRepository.findById(usuarioId).filter(UsuarioModel::isAtivo)
+                .orElseThrow(ContextoService::atorDesconhecido);
+        ContextoAtor ator = switch (usuario.getRole().getNome()) {
+            case ADMINISTRADOR -> {
+                if (usuario.getMorador() != null || usuario.getOperador() != null) throw atorDesconhecido();
+                yield new ContextoAtor(TipoAtor.ADMINISTRADOR, null, "Administrador", Set.of());
+            }
+            case MORADOR -> {
+                var morador = usuario.getMorador();
+                if (morador == null || !morador.isAtivo() || usuario.getOperador() != null) throw atorDesconhecido();
+                yield new ContextoAtor(TipoAtor.MORADOR, morador.getId(), morador.getNome(), Set.of());
+            }
+            case OPERADOR -> {
+                var operador = usuario.getOperador();
+                if (operador == null || !operador.isAtivo() || usuario.getMorador() != null) throw atorDesconhecido();
+                yield contextoDoOperador(operador);
+            }
         };
+        return new UsuarioAutenticado(usuario.getId(), ator);
     }
 
     public void exigirAdministrador(ContextoAtor ator) {
@@ -86,31 +100,12 @@ public class ContextoService {
         }
     }
 
-    private static TipoAtor converterTipo(String tipo) {
-        if (tipo == null || tipo.isBlank()) {
-            throw atorDesconhecido();
-        }
-        try {
-            return TipoAtor.valueOf(tipo.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw atorDesconhecido();
-        }
-    }
-
-    private static Long exigirId(Long id) {
-        if (id == null) {
-            throw atorDesconhecido();
-        }
-        return id;
-    }
-
     private static ContextoAtor contextoDoOperador(OperadorModel operador) {
         Set<Long> pontoIds = operador.getPontos().stream().map(PontoModel::getId).collect(Collectors.toSet());
         return new ContextoAtor(TipoAtor.OPERADOR, operador.getId(), operador.getNome(), pontoIds);
     }
 
     private static AcessoNegadoException atorDesconhecido() {
-        return new AcessoNegadoException("Selecione um ator de demonstração válido (" + CABECALHO_TIPO + " e "
-                + CABECALHO_ID + ").");
+        return new AcessoNegadoException("Conta ou vínculo indisponível para acesso.");
     }
 }
