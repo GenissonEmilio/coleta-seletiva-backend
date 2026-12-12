@@ -164,7 +164,7 @@ descartável e confere os registros e indicadores. A saída informa o resultado
 de cada cenário. O roteiro e a evidência da execução estão em
 [Aceite da API-17](docs/evidencias/api-17-aceite.md).
 
-Nos notebooks que usam `codex-build`, execute o roteiro pelo limitador descrito
+Neste notebook, execute o roteiro pelo limitador de recursos descrito
 em [Como contribuir](CONTRIBUTING.md#validações-neste-notebook).
 
 ### Iniciar a aplicação

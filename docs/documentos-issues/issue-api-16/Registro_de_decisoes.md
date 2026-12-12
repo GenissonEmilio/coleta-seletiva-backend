@@ -12,7 +12,6 @@ A suíte local executou 195 testes com PostgreSQL 17 descartável. Os sete casos
 
 ~~~bash
 MAVEN_OPTS="-Xmx384m -XX:ActiveProcessorCount=2" \
-  /home/genissonemilio/.local/bin/codex-build --memory-mib 1536 -- \
   sh ./mvnw -B -ntp -T 1 test \
   -DargLine="-Xmx448m -XX:ActiveProcessorCount=2" \
   -DforkCount=1 -DreuseForks=true

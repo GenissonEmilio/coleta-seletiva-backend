@@ -12,7 +12,7 @@ Agendamento, recusa e cancelamento da API-12 já comparam a versão do cliente e
 
 ## Validação
 
-Foram executados 41 testes locais com PostgreSQL 17 descartável, usando o executor codex-build e o Maven Wrapper.
+Foram executados 41 testes locais com PostgreSQL 17 descartável, usando um executor com limite de memória e o Maven Wrapper.
 
 ~~~bash
 sh ./mvnw -B -ntp -T 1 test -Dtest=SolicitacaoIntegracaoTest,SolicitacaoTransacaoIntegracaoTest,GlobalExceptionHandlerTest -DforkCount=1 -DreuseForks=true
