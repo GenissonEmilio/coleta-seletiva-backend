@@ -41,7 +41,6 @@ public class ConsultaPublicaService {
         this.paginacaoService = paginacaoService;
     }
 
-    @Transactional(readOnly = true)
     public PaginaResponse<PontoPublicoResponse> buscarPontos(String nome, String municipio, String bairro,
             Long materialId, PaginacaoRequest entrada) {
         Pageable pagina = paginacaoService.criarPageable(entrada, Sort.by(Sort.Order.asc("nome").ignoreCase()));
@@ -60,7 +59,6 @@ public class ConsultaPublicaService {
     }
 
     /** Reaproveita o catálogo da API-05, filtrando só os materiais ativos. */
-    @Transactional(readOnly = true)
     public PaginaResponse<MaterialResponse> listarMateriais(PaginacaoRequest entrada) {
         return materialService.listar(true, entrada);
     }

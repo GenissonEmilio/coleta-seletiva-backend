@@ -38,14 +38,12 @@ public class MaterialService {
         return converter(salvar(material));
     }
 
-    @Transactional(readOnly = true)
     public PaginaResponse<MaterialResponse> listar(Boolean ativo, PaginacaoRequest entrada) {
         Pageable pagina = paginacaoService.criarPageable(entrada,
                 Sort.by(Sort.Order.asc("nome").ignoreCase()));
         return PaginaResponse.de(materialRepository.listar(ativo, pagina), this::converter);
     }
 
-    @Transactional(readOnly = true)
     public MaterialResponse buscar(Long id) {
         return converter(buscarModel(id));
     }
@@ -66,7 +64,6 @@ public class MaterialService {
     }
 
     /** A API-10 deve chamar este método dentro da transação que cria/corrige a solicitação. */
-    @Transactional(readOnly = true)
     public MaterialModel buscarAtivoParaSolicitacao(Long id) {
         MaterialModel material = buscarModel(id);
         if (!material.isAtivo()) {

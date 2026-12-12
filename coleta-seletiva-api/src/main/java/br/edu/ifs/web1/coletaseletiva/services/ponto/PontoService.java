@@ -48,20 +48,17 @@ public class PontoService {
         return converter(pontoRepository.save(ponto));
     }
 
-    @Transactional(readOnly = true)
     public PaginaResponse<PontoResponse> listar(Boolean ativo, PaginacaoRequest entrada) {
         Pageable pagina = paginacaoService.criarPageable(entrada,
                 Sort.by(Sort.Order.asc("nome").ignoreCase()));
         return PaginaResponse.de(pontoRepository.listar(ativo, pagina), this::converter);
     }
 
-    @Transactional(readOnly = true)
     public PontoResponse buscar(Long id) {
         return converter(buscarModel(id));
     }
 
     /** A API-10 deve chamar este método dentro da transação que cria/corrige a solicitação. */
-    @Transactional(readOnly = true)
     public PontoModel buscarDisponivelParaSolicitacao(Long id) {
         PontoModel ponto = buscarModel(id);
         if (!ponto.isAtivo() || !ponto.isRecolhimentoDomiciliar()) {

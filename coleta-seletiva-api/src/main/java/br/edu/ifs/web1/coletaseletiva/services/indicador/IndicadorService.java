@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
 import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
@@ -19,7 +18,6 @@ import br.edu.ifs.web1.coletaseletiva.repository.SolicitacaoRepository;
 import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @Service
-@Transactional(readOnly = true)
 public class IndicadorService {
 
     private final SolicitacaoRepository solicitacaoRepository;
