@@ -27,6 +27,8 @@ import br.edu.ifs.web1.coletaseletiva.dto.endereco.EnderecoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.endereco.EnderecoResponse;
 import br.edu.ifs.web1.coletaseletiva.services.endereco.EnderecoService;
 
+import br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -36,15 +38,18 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class EnderecoController {
 
     private final EnderecoService enderecoService;
+    private final ContextoService contextoService;
 
-    public EnderecoController(EnderecoService enderecoService) {
+    public EnderecoController(EnderecoService enderecoService, ContextoService contextoService) {
         this.enderecoService = enderecoService;
+        this.contextoService = contextoService;
     }
 
     @PostMapping
     @Operation(summary = "Cadastra um endereço para o morador")
     public ResponseEntity<EnderecoResponse> cadastrar(@PathVariable Long moradorId,
             @Valid @RequestBody EnderecoRequest request) {
+        contextoService.exigirAdministradorOuProprioMorador(contextoService.resolver(), moradorId);
         EnderecoResponse endereco = enderecoService.cadastrar(moradorId, request);
         URI localizacao = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(endereco.id()).toUri();
@@ -67,6 +72,7 @@ public class EnderecoController {
                     pageable.getSort().and(Sort.by("id")));
         }
 
+        contextoService.exigirAdministradorOuProprioMorador(contextoService.resolver(), moradorId);
         return enderecoService.listar(moradorId, pageable);
     }
 
@@ -74,6 +80,7 @@ public class EnderecoController {
     @Operation(summary = "Atualiza um endereço do morador; endereço de outro morador responde 404")
     public EnderecoResponse atualizar(@PathVariable Long moradorId, @PathVariable Long enderecoId,
             @Valid @RequestBody EnderecoRequest request) {
+        contextoService.exigirAdministradorOuProprioMorador(contextoService.resolver(), moradorId);
         return enderecoService.atualizar(moradorId, enderecoId, request);
     }
 }

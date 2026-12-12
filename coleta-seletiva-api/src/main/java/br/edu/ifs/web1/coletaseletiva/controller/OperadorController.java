@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -40,8 +39,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/operadores")
-@Tag(name = "Operadores", description = "Cadastro de operadores e vínculos com pontos. Exige o cabeçalho "
-        + "X-Ator-Tipo (simulação de demonstração, não é autenticação)")
+@Tag(name = "Operadores", description = "Cadastro administrativo e vínculos com pontos")
 public class OperadorController {
 
     private final OperadorService operadorService;
@@ -55,10 +53,7 @@ public class OperadorController {
     @PostMapping
     @Operation(summary = "Cadastra um operador (administrador); o e-mail é normalizado e deve ser único")
     public ResponseEntity<OperadorResponse> cadastrar(
-            @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
-            @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
             @Valid @RequestBody OperadorRequest request) {
-        contextoService.exigirAdministrador(contextoService.resolver(atorTipo, atorId));
         OperadorResponse operador = operadorService.cadastrar(request);
         URI localizacao = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(operador.id()).toUri();
@@ -68,8 +63,6 @@ public class OperadorController {
     @GetMapping
     @Operation(summary = "Lista operadores por nome, com seus pontos (administrador)")
     public Page<OperadorResponse> listar(
-            @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
-            @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
             // Valida valores brutos: o resolver Pageable normaliza números fora do intervalo.
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
@@ -85,17 +78,14 @@ public class OperadorController {
                     pageable.getSort().and(Sort.by("id")));
         }
 
-        contextoService.exigirAdministrador(contextoService.resolver(atorTipo, atorId));
         return operadorService.listar(pageable);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Consulta um operador e seus vínculos (administrador ou o próprio operador)")
     public OperadorResponse buscar(
-            @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
-            @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
             @PathVariable Long id) {
-        ContextoAtor ator = contextoService.resolver(atorTipo, atorId);
+        ContextoAtor ator = contextoService.resolver();
         contextoService.exigirAdministradorOuProprioOperador(ator, id);
         return operadorService.buscar(id);
     }
@@ -103,10 +93,7 @@ public class OperadorController {
     @PutMapping("/{id}")
     @Operation(summary = "Atualiza nome e e-mail de um operador (administrador)")
     public OperadorResponse atualizar(
-            @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
-            @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
             @PathVariable Long id, @Valid @RequestBody OperadorRequest request) {
-        contextoService.exigirAdministrador(contextoService.resolver(atorTipo, atorId));
         return operadorService.atualizar(id, request);
     }
 
@@ -114,10 +101,7 @@ public class OperadorController {
     @Operation(summary = "Vincula o operador ao ponto (administrador); repetir nunca cria segunda linha",
             description = "201 quando o vínculo é criado, 200 quando já existia")
     public ResponseEntity<OperadorResponse> vincular(
-            @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
-            @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
             @PathVariable Long id, @PathVariable Long pontoId) {
-        contextoService.exigirAdministrador(contextoService.resolver(atorTipo, atorId));
         VinculoGravado gravado = operadorService.vincular(id, pontoId);
         return ResponseEntity.status(gravado.criado() ? HttpStatus.CREATED : HttpStatus.OK).body(gravado.operador());
     }
@@ -126,10 +110,7 @@ public class OperadorController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Remove o vínculo entre o operador e o ponto (administrador)")
     public void desvincular(
-            @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
-            @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
             @PathVariable Long id, @PathVariable Long pontoId) {
-        contextoService.exigirAdministrador(contextoService.resolver(atorTipo, atorId));
         operadorService.desvincular(id, pontoId);
     }
 }

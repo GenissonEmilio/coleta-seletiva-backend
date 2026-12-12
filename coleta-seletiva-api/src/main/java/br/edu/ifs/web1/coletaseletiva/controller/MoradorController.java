@@ -20,6 +20,8 @@ import br.edu.ifs.web1.coletaseletiva.dto.morador.MoradorResponse;
 import br.edu.ifs.web1.coletaseletiva.dto.morador.MoradorSituacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.services.morador.MoradorService;
 
+import br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -28,9 +30,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Moradores", description = "Cadastro, consulta e atualização de moradores")
 public class MoradorController {
     private final MoradorService moradorService;
+    private final ContextoService contextoService;
 
-    public MoradorController(MoradorService moradorService) {
+    public MoradorController(MoradorService moradorService, ContextoService contextoService) {
         this.moradorService = moradorService;
+        this.contextoService = contextoService;
     }
 
     @PostMapping
@@ -45,18 +49,21 @@ public class MoradorController {
     @GetMapping("/{id}")
     @Operation(summary = "Consulta um morador pelo identificador")
     public MoradorResponse buscar(@PathVariable Long id) {
+        contextoService.exigirAdministradorOuProprioMorador(contextoService.resolver(), id);
         return moradorService.buscar(id);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Atualiza nome, e-mail e telefone de um morador")
     public MoradorResponse atualizar(@PathVariable Long id, @Valid @RequestBody MoradorRequest request) {
+        contextoService.exigirAdministradorOuProprioMorador(contextoService.resolver(), id);
         return moradorService.atualizar(id, request);
     }
 
     @PatchMapping("/{id}/situacao")
     @Operation(summary = "Inativa ou reativa um morador, preservando seus registros")
     public MoradorResponse alterarSituacao(@PathVariable Long id, @Valid @RequestBody MoradorSituacaoRequest request) {
+        contextoService.exigirAdministradorOuProprioMorador(contextoService.resolver(), id);
         return moradorService.alterarSituacao(id, request);
     }
 }
