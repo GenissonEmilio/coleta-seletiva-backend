@@ -19,8 +19,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.SortDefault;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import br.edu.ifs.web1.coletaseletiva.exception.EntradaInvalidaException;
 import br.edu.ifs.web1.coletaseletiva.dto.solicitacao.SolicitacaoAgendamentoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.solicitacao.SolicitacaoConclusaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.solicitacao.SolicitacaoCorrecaoRequest;
@@ -146,17 +153,30 @@ public class SolicitacaoController {
             description = "Morador vê as próprias; operador, as dos seus pontos; administrador, todas. Filtros "
                     + "opcionais e combináveis. Período pela data de criação, com início inclusivo e fim "
                     + "exclusivo, em ISO 8601 com offset (ex.: 2026-11-01T00:00:00Z)")
-    public PaginaResponse<SolicitacaoResumoResponse> listar(
+    public Page<SolicitacaoResumoResponse> listar(
             @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
             @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime inicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime fim,
             @RequestParam(required = false) SituacaoSolicitacao situacao,
             @RequestParam(required = false) Long pontoId,
-            @RequestParam(defaultValue = PaginacaoRequest.PAGE_PADRAO) int page,
-            @RequestParam(defaultValue = PaginacaoRequest.SIZE_PADRAO) int size) {
+            // Valida valores brutos: o resolver Pageable normaliza números fora do intervalo.
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @PageableDefault(size = 20)
+            @SortDefault.SortDefaults({@SortDefault(sort = "criadaEm", direction = Sort.Direction.DESC),
+                    @SortDefault(sort = "id")}) Pageable pageable) {
+        if (pageable.getSort().stream()
+                .anyMatch(order -> !java.util.Set.of("criadaEm", "id").contains(order.getProperty()))) {
+            throw new EntradaInvalidaException("sort", "campo de ordenação não permitido");
+        }
+        if (pageable.getSort().getOrderFor("id") == null) {
+            pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                    pageable.getSort().and(Sort.by("id")));
+        }
+
         return solicitacaoService.listar(contextoService.resolver(atorTipo, atorId), inicio, fim, situacao, pontoId,
-                new PaginacaoRequest(page, size));
+                pageable);
     }
 
     @GetMapping("/{id}")

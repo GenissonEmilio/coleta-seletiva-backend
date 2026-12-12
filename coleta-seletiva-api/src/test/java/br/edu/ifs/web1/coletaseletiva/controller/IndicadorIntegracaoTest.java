@@ -214,4 +214,11 @@ class IndicadorIntegracaoTest {
 
     private record Cenario(long morador, long endereco, long ponto) {
     }
+    @Test
+    void recolhimentosRejeitamOrdenacaoExternaParaPreservarOrdemDaAgregacao() throws Exception {
+        mvc.perform(admin("recolhimentos").param("sort", "inexistente,asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errosCampos[0].campo").value("sort"));
+    }
+
 }

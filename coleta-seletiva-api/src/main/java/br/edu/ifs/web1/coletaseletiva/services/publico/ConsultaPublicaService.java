@@ -4,13 +4,12 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.material.MaterialResponse;
 import br.edu.ifs.web1.coletaseletiva.dto.pontomaterial.PontoMaterialResponse;
 import br.edu.ifs.web1.coletaseletiva.dto.publico.PontoPublicoDetalheResponse;
@@ -22,7 +21,6 @@ import br.edu.ifs.web1.coletaseletiva.model.PontoModel;
 import br.edu.ifs.web1.coletaseletiva.repository.PontoMaterialRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.PontoRepository;
 import br.edu.ifs.web1.coletaseletiva.services.material.MaterialService;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 /** Consulta pública (RF06): só pontos e materiais ativos, sem dados pessoais. */
 @Service
@@ -31,21 +29,18 @@ public class ConsultaPublicaService {
     private final PontoRepository pontoRepository;
     private final PontoMaterialRepository pontoMaterialRepository;
     private final MaterialService materialService;
-    private final PaginacaoService paginacaoService;
 
     public ConsultaPublicaService(PontoRepository pontoRepository, PontoMaterialRepository pontoMaterialRepository,
-            MaterialService materialService, PaginacaoService paginacaoService) {
+            MaterialService materialService) {
         this.pontoRepository = pontoRepository;
         this.pontoMaterialRepository = pontoMaterialRepository;
         this.materialService = materialService;
-        this.paginacaoService = paginacaoService;
     }
 
-    public PaginaResponse<PontoPublicoResponse> buscarPontos(String nome, String municipio, String bairro,
-            Long materialId, PaginacaoRequest entrada) {
-        Pageable pagina = paginacaoService.criarPageable(entrada, Sort.by(Sort.Order.asc("nome").ignoreCase()));
-        return PaginaResponse.de(pontoRepository.buscarPublico(normalizar(nome), normalizar(municipio),
-                normalizar(bairro), materialId, pagina), this::converterPonto);
+    public Page<PontoPublicoResponse> buscarPontos(String nome, String municipio, String bairro,
+            Long materialId, Pageable pagina) {
+        return pontoRepository.buscarPublico(normalizar(nome), normalizar(municipio),
+                normalizar(bairro), materialId, pagina).map(this::converterPonto);
     }
 
     @Transactional(readOnly = true)
@@ -59,8 +54,8 @@ public class ConsultaPublicaService {
     }
 
     /** Reaproveita o catálogo da API-05, filtrando só os materiais ativos. */
-    public PaginaResponse<MaterialResponse> listarMateriais(PaginacaoRequest entrada) {
-        return materialService.listar(true, entrada);
+    public Page<MaterialResponse> listarMateriais(Pageable pagina) {
+        return materialService.listar(true, pagina);
     }
 
     /** Filtro ausente vira "" (a consulta ignora); o resto é comparado sem diferenciar maiúsculas. */

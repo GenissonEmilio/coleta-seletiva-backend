@@ -3,13 +3,11 @@ package br.edu.ifs.web1.coletaseletiva.services.ponto;
 import java.util.Locale;
 import java.util.Set;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.ponto.PontoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.ponto.PontoResponse;
 import br.edu.ifs.web1.coletaseletiva.dto.ponto.PontoSituacaoRequest;
@@ -21,7 +19,6 @@ import br.edu.ifs.web1.coletaseletiva.model.PontoModel;
 import br.edu.ifs.web1.coletaseletiva.model.SituacaoSolicitacao;
 import br.edu.ifs.web1.coletaseletiva.repository.PontoRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.SolicitacaoRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @Service
 public class PontoService {
@@ -31,13 +28,10 @@ public class PontoService {
 
     private final PontoRepository pontoRepository;
     private final SolicitacaoRepository solicitacaoRepository;
-    private final PaginacaoService paginacaoService;
 
-    public PontoService(PontoRepository pontoRepository, SolicitacaoRepository solicitacaoRepository,
-            PaginacaoService paginacaoService) {
+    public PontoService(PontoRepository pontoRepository, SolicitacaoRepository solicitacaoRepository) {
         this.pontoRepository = pontoRepository;
         this.solicitacaoRepository = solicitacaoRepository;
-        this.paginacaoService = paginacaoService;
     }
 
     @Transactional
@@ -48,10 +42,8 @@ public class PontoService {
         return converter(pontoRepository.save(ponto));
     }
 
-    public PaginaResponse<PontoResponse> listar(Boolean ativo, PaginacaoRequest entrada) {
-        Pageable pagina = paginacaoService.criarPageable(entrada,
-                Sort.by(Sort.Order.asc("nome").ignoreCase()));
-        return PaginaResponse.de(pontoRepository.listar(ativo, pagina), this::converter);
+    public Page<PontoResponse> listar(Boolean ativo, Pageable pagina) {
+        return pontoRepository.listar(ativo, pagina).map(this::converter);
     }
 
     public PontoResponse buscar(Long id) {

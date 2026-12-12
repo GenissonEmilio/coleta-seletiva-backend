@@ -19,8 +19,15 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.SortDefault;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import br.edu.ifs.web1.coletaseletiva.exception.EntradaInvalidaException;
 import br.edu.ifs.web1.coletaseletiva.dto.operador.OperadorRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.operador.OperadorResponse;
 import br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoAtor;
@@ -60,13 +67,26 @@ public class OperadorController {
 
     @GetMapping
     @Operation(summary = "Lista operadores por nome, com seus pontos (administrador)")
-    public PaginaResponse<OperadorResponse> listar(
+    public Page<OperadorResponse> listar(
             @RequestHeader(name = ContextoService.CABECALHO_TIPO, required = false) String atorTipo,
             @RequestHeader(name = ContextoService.CABECALHO_ID, required = false) Long atorId,
-            @RequestParam(defaultValue = PaginacaoRequest.PAGE_PADRAO) int page,
-            @RequestParam(defaultValue = PaginacaoRequest.SIZE_PADRAO) int size) {
+            // Valida valores brutos: o resolver Pageable normaliza números fora do intervalo.
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @PageableDefault(size = 20)
+            @SortDefault.SortDefaults({@SortDefault(sort = "nome", caseSensitive = false),
+                    @SortDefault(sort = "id")}) Pageable pageable) {
+        if (pageable.getSort().stream()
+                .anyMatch(order -> !java.util.Set.of("nome", "id").contains(order.getProperty()))) {
+            throw new EntradaInvalidaException("sort", "campo de ordenação não permitido");
+        }
+        if (pageable.getSort().getOrderFor("id") == null) {
+            pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                    pageable.getSort().and(Sort.by("id")));
+        }
+
         contextoService.exigirAdministrador(contextoService.resolver(atorTipo, atorId));
-        return operadorService.listar(new PaginacaoRequest(page, size));
+        return operadorService.listar(pageable);
     }
 
     @GetMapping("/{id}")

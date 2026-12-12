@@ -3,13 +3,11 @@ package br.edu.ifs.web1.coletaseletiva.services.pontomaterial;
 import java.math.BigDecimal;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.pontomaterial.PontoMaterialRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.pontomaterial.PontoMaterialResponse;
 import br.edu.ifs.web1.coletaseletiva.exception.CodigoErro;
@@ -23,7 +21,6 @@ import br.edu.ifs.web1.coletaseletiva.repository.MaterialRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.PontoMaterialRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.PontoRepository;
 import br.edu.ifs.web1.coletaseletiva.services.material.QuantidadeMaterialService;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 import br.edu.ifs.web1.coletaseletiva.services.ponto.PontoService;
 
 @Service
@@ -34,17 +31,15 @@ public class PontoMaterialService {
     private final PontoService pontoService;
     private final MaterialRepository materialRepository;
     private final QuantidadeMaterialService quantidadeMaterialService;
-    private final PaginacaoService paginacaoService;
 
     public PontoMaterialService(PontoMaterialRepository pontoMaterialRepository, PontoRepository pontoRepository,
             PontoService pontoService, MaterialRepository materialRepository,
-            QuantidadeMaterialService quantidadeMaterialService, PaginacaoService paginacaoService) {
+            QuantidadeMaterialService quantidadeMaterialService) {
         this.pontoMaterialRepository = pontoMaterialRepository;
         this.pontoRepository = pontoRepository;
         this.pontoService = pontoService;
         this.materialRepository = materialRepository;
         this.quantidadeMaterialService = quantidadeMaterialService;
-        this.paginacaoService = paginacaoService;
     }
 
     /** Resposta do PUT: o vínculo gravado e se ele foi criado agora (201) ou só atualizado (200). */
@@ -70,11 +65,9 @@ public class PontoMaterialService {
     }
 
     @Transactional(readOnly = true)
-    public PaginaResponse<PontoMaterialResponse> listar(Long pontoId, PaginacaoRequest entrada) {
+    public Page<PontoMaterialResponse> listar(Long pontoId, Pageable pagina) {
         buscarPonto(pontoId);
-        Pageable pagina = paginacaoService.criarPageable(entrada,
-                Sort.by(Sort.Order.asc("material.nome").ignoreCase()));
-        return PaginaResponse.de(pontoMaterialRepository.findByPontoId(pontoId, pagina), this::converter);
+        return pontoMaterialRepository.findByPontoId(pontoId, pagina).map(this::converter);
     }
 
     @Transactional

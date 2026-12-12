@@ -2,13 +2,11 @@ package br.edu.ifs.web1.coletaseletiva.services.endereco;
 
 import java.util.Locale;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.endereco.EnderecoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.endereco.EnderecoResponse;
 import br.edu.ifs.web1.coletaseletiva.exception.EntradaInvalidaException;
@@ -17,20 +15,16 @@ import br.edu.ifs.web1.coletaseletiva.model.EnderecoModel;
 import br.edu.ifs.web1.coletaseletiva.model.MoradorModel;
 import br.edu.ifs.web1.coletaseletiva.repository.EnderecoRepository;
 import br.edu.ifs.web1.coletaseletiva.repository.MoradorRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @Service
 public class EnderecoService {
 
     private final EnderecoRepository enderecoRepository;
     private final MoradorRepository moradorRepository;
-    private final PaginacaoService paginacaoService;
 
-    public EnderecoService(EnderecoRepository enderecoRepository, MoradorRepository moradorRepository,
-            PaginacaoService paginacaoService) {
+    public EnderecoService(EnderecoRepository enderecoRepository, MoradorRepository moradorRepository) {
         this.enderecoRepository = enderecoRepository;
         this.moradorRepository = moradorRepository;
-        this.paginacaoService = paginacaoService;
     }
 
     @Transactional
@@ -43,10 +37,9 @@ public class EnderecoService {
     }
 
     @Transactional(readOnly = true)
-    public PaginaResponse<EnderecoResponse> listar(Long moradorId, PaginacaoRequest paginacao) {
+    public Page<EnderecoResponse> listar(Long moradorId, Pageable pagina) {
         buscarMorador(moradorId);
-        Pageable pagina = paginacaoService.criarPageable(paginacao, Sort.unsorted());
-        return PaginaResponse.de(enderecoRepository.findByMoradorId(moradorId, pagina), this::converter);
+        return enderecoRepository.findByMoradorId(moradorId, pagina).map(this::converter);
     }
 
     @Transactional

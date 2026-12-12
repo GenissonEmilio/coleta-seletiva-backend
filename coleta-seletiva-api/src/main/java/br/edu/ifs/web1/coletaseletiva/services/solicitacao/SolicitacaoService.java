@@ -20,13 +20,11 @@ import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.solicitacao.ItemSolicitacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.solicitacao.SolicitacaoAgendamentoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.solicitacao.SolicitacaoConclusaoRequest;
@@ -62,7 +60,6 @@ import br.edu.ifs.web1.coletaseletiva.services.contexto.ContextoAtor;
 import br.edu.ifs.web1.coletaseletiva.services.contexto.TipoAtor;
 import br.edu.ifs.web1.coletaseletiva.services.material.MaterialService;
 import br.edu.ifs.web1.coletaseletiva.services.material.QuantidadeMaterialService;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 import br.edu.ifs.web1.coletaseletiva.services.ponto.PontoService;
 
 /**
@@ -91,7 +88,6 @@ public class SolicitacaoService {
     private final PontoService pontoService;
     private final MaterialService materialService;
     private final QuantidadeMaterialService quantidadeMaterialService;
-    private final PaginacaoService paginacaoService;
     private final EntityManager entityManager;
     private final Clock relogio;
     private final SecureRandom sorteio = new SecureRandom();
@@ -101,7 +97,7 @@ public class SolicitacaoService {
             EnderecoRepository enderecoRepository, PontoRepository pontoRepository,
             PontoMaterialRepository pontoMaterialRepository, PontoService pontoService,
             MaterialService materialService, QuantidadeMaterialService quantidadeMaterialService,
-            PaginacaoService paginacaoService, EntityManager entityManager, Clock relogio) {
+            EntityManager entityManager, Clock relogio) {
         this.solicitacaoRepository = solicitacaoRepository;
         this.historicoRepository = historicoRepository;
         this.moradorRepository = moradorRepository;
@@ -111,7 +107,6 @@ public class SolicitacaoService {
         this.pontoService = pontoService;
         this.materialService = materialService;
         this.quantidadeMaterialService = quantidadeMaterialService;
-        this.paginacaoService = paginacaoService;
         this.entityManager = entityManager;
         this.relogio = relogio;
     }
@@ -317,21 +312,19 @@ public class SolicitacaoService {
      * Período: início inclusivo e fim exclusivo, pela data de criação.
      */
     @Transactional(readOnly = true)
-    public PaginaResponse<SolicitacaoResumoResponse> listar(ContextoAtor ator, OffsetDateTime inicio,
-            OffsetDateTime fim, SituacaoSolicitacao situacao, Long pontoId, PaginacaoRequest entrada) {
+    public Page<SolicitacaoResumoResponse> listar(ContextoAtor ator, OffsetDateTime inicio,
+            OffsetDateTime fim, SituacaoSolicitacao situacao, Long pontoId, Pageable pagina) {
         if (inicio != null && fim != null && !inicio.isBefore(fim)) {
             throw new EntradaInvalidaException("fim", "deve ser posterior ao início");
         }
-        Pageable pagina = paginacaoService.criarPageable(entrada, Sort.by(Sort.Order.desc("criadaEm")));
         boolean operador = ator.is(TipoAtor.OPERADOR);
         List<Long> pontosDoOperador = operador && !ator.pontoIds().isEmpty()
                 ? List.copyOf(ator.pontoIds()) : NENHUM_PONTO;
-        return PaginaResponse.de(solicitacaoRepository.consultar(
+        return solicitacaoRepository.consultar(
                 ator.is(TipoAtor.MORADOR) ? ator.id() : null,
                 !operador, pontosDoOperador, pontoId,
                 situacao == null ? Arrays.asList(SituacaoSolicitacao.values()) : List.of(situacao),
-                inicio == null ? SEM_INICIO : inicio, fim == null ? SEM_FIM : fim, pagina),
-                this::converterResumo);
+                inicio == null ? SEM_INICIO : inicio, fim == null ? SEM_FIM : fim, pagina).map(this::converterResumo);
     }
 
     @Transactional(readOnly = true)
