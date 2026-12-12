@@ -4356,7 +4356,7 @@ components:
       - senha
     ContextoResponse:
       type: object
-      description: Ator de demonstração resolvido pelo backend. Simulação, não autenticação
+      description: Perfil e vínculos da conta autenticada, resolvidos pelo backend
       properties:
         tipo:
           type: string
