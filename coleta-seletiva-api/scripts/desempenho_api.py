@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 try:
     from validar_api import (ADMIN, PROJETO, USUARIO, ambiente_spring, caminho_jar,
-                             postgres, requisitar, servidor, verificar)
+                             postgres, requisitar, servidor, verificar, autenticar_admin)
 except ModuleNotFoundError as erro:
     if erro.name != "validar_api":
         raise
@@ -128,6 +128,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="coleta-desempenho-") as diretorio:
             pasta = Path(diretorio)
             with servidor(jar, ambiente, pasta) as (base, pid_inicial):
+                autenticar_admin(base)
                 rotas = requisitar(base, "GET", "/v3/api-docs", 200)["paths"]
                 verificar("/api/v1/indicadores/recolhimentos" in rotas and "/api/v1/demo/atores" in rotas,
                           "Execute com a API-16 integrada e com o perfil demo disponível.")
@@ -135,6 +136,7 @@ def main():
                 exemplo = carregar_dados(container)
                 antes = conferir(base, exemplo)
             with servidor(jar, ambiente, pasta) as (base, pid_reinicio):
+                autenticar_admin(base)
                 verificar(pid_inicial != pid_reinicio and antes == conferir(base, exemplo)
                           and atores == consulta(base, "/demo/atores", ator=None),
                           "O reinício alterou os registros, os indicadores ou os atores fictícios.")

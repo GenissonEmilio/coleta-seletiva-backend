@@ -1,14 +1,12 @@
 package br.edu.ifs.web1.coletaseletiva.services.material;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.data.domain.Page;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginaResponse;
-import br.edu.ifs.web1.coletaseletiva.dto.common.PaginacaoRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.material.MaterialRequest;
 import br.edu.ifs.web1.coletaseletiva.dto.material.MaterialResponse;
 import br.edu.ifs.web1.coletaseletiva.dto.material.MaterialSituacaoRequest;
@@ -17,17 +15,14 @@ import br.edu.ifs.web1.coletaseletiva.exception.RecursoNaoEncontradoException;
 import br.edu.ifs.web1.coletaseletiva.exception.RegraNegocioException;
 import br.edu.ifs.web1.coletaseletiva.model.MaterialModel;
 import br.edu.ifs.web1.coletaseletiva.repository.MaterialRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @Service
 public class MaterialService {
 
     private final MaterialRepository materialRepository;
-    private final PaginacaoService paginacaoService;
 
-    public MaterialService(MaterialRepository materialRepository, PaginacaoService paginacaoService) {
+    public MaterialService(MaterialRepository materialRepository) {
         this.materialRepository = materialRepository;
-        this.paginacaoService = paginacaoService;
     }
 
     @Transactional
@@ -38,14 +33,10 @@ public class MaterialService {
         return converter(salvar(material));
     }
 
-    @Transactional(readOnly = true)
-    public PaginaResponse<MaterialResponse> listar(Boolean ativo, PaginacaoRequest entrada) {
-        Pageable pagina = paginacaoService.criarPageable(entrada,
-                Sort.by(Sort.Order.asc("nome").ignoreCase()));
-        return PaginaResponse.de(materialRepository.listar(ativo, pagina), this::converter);
+    public Page<MaterialResponse> listar(Boolean ativo, Pageable pagina) {
+        return materialRepository.listar(ativo, pagina).map(this::converter);
     }
 
-    @Transactional(readOnly = true)
     public MaterialResponse buscar(Long id) {
         return converter(buscarModel(id));
     }
@@ -66,7 +57,6 @@ public class MaterialService {
     }
 
     /** A API-10 deve chamar este método dentro da transação que cria/corrige a solicitação. */
-    @Transactional(readOnly = true)
     public MaterialModel buscarAtivoParaSolicitacao(Long id) {
         MaterialModel material = buscarModel(id);
         if (!material.isAtivo()) {

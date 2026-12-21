@@ -8,7 +8,7 @@ Cada ação confere a versão enviada e grava a mudança com @Version. A respost
 
 ## Validação
 
-Foram executados 30 testes das classes SolicitacaoIntegracaoTest e SolicitacaoTransacaoIntegracaoTest com PostgreSQL 17 descartável. A suíte local usou o Maven Wrapper com o executor codex-build, um fork e dois processadores disponíveis para a JVM.
+Foram executados 30 testes das classes SolicitacaoIntegracaoTest e SolicitacaoTransacaoIntegracaoTest com PostgreSQL 17 descartável. A suíte local usou o Maven Wrapper com um executor com limite de memória, um fork e dois processadores disponíveis para a JVM.
 
 ```bash
 sh ./mvnw -B -ntp -T 1 test -Dtest=SolicitacaoIntegracaoTest,SolicitacaoTransacaoIntegracaoTest -DforkCount=1 -DreuseForks=true

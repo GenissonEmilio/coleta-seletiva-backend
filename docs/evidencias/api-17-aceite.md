@@ -23,7 +23,7 @@ Ensaio local no Linux com JDK 25.0.4.1 compilando para Java 21 e PostgreSQL 17.1
 A execução reuniu a main em 08a1cbe, a API-13 em b137307, a API-16 em 7ddb765 e o roteiro desta issue em uma cópia temporária. As duas PRs de dependência ainda estavam abertas durante o ensaio. [API-13](https://github.com/GenissonEmilio/coleta-seletiva-backend/pull/43) · [API-16](https://github.com/GenissonEmilio/coleta-seletiva-backend/pull/44)
 
 ~~~bash
-codex-build --memory-mib 1536 -- python3 coleta-seletiva-api/scripts/validar_api.py --aceite
+python3 coleta-seletiva-api/scripts/validar_api.py --aceite
 ~~~
 
 A suíte integrada terminou com **207 testes, zero falhas, zero erros e zero ignorados**. O Maven gerou o JAR com BUILD SUCCESS e o roteiro confirmou **8 de 8 cenários**.

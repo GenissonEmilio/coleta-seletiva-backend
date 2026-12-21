@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class PontoMaterialIntegracaoTest {
+class PontoMaterialIntegracaoTest extends AutenticacaoTesteSupport {
 
     private static final String PONTO = "{\"nome\":\"Ecoponto Centro\",\"logradouro\":\"Rua das Flores\","
             + "\"numero\":\"120\",\"bairro\":\"Centro\",\"municipio\":\"Cidade Teste\",\"uf\":\"SE\","
@@ -82,7 +82,7 @@ class PontoMaterialIntegracaoTest {
         vincular(ponto, garrafa, "{\"observacoes\":\"Sem tampa\",\"limitePorSolicitacao\":20}")
                 .andExpect(status().isCreated());
 
-        mvc.perform(get("/api/v1/pontos/" + ponto + "/materiais"))
+        performAdmin(mvc, get("/api/v1/pontos/" + ponto + "/materiais"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.content[0].nomeMaterial").value("Garrafa PET"))
@@ -99,7 +99,7 @@ class PontoMaterialIntegracaoTest {
     void materialInativoNaoPodeSerVinculado() throws Exception {
         long ponto = cadastrarPonto();
         long vidro = cadastrarMaterial("Vidro", "KG", null);
-        mvc.perform(patch("/api/v1/materiais/" + vidro + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/materiais/" + vidro + "/situacao").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ativo\":false}")).andExpect(status().isOk());
 
         vincular(ponto, vidro, "{}")
@@ -113,9 +113,9 @@ class PontoMaterialIntegracaoTest {
         long vidro = cadastrarMaterial("Vidro", "KG", null);
         vincular(ponto, vidro, "{}").andExpect(status().isCreated());
 
-        mvc.perform(delete("/api/v1/pontos/" + ponto + "/materiais/" + vidro)).andExpect(status().isNoContent());
-        mvc.perform(get("/api/v1/pontos/" + ponto + "/materiais")).andExpect(jsonPath("$.totalElements").value(0));
-        mvc.perform(delete("/api/v1/pontos/" + ponto + "/materiais/" + vidro))
+        performAdmin(mvc, delete("/api/v1/pontos/" + ponto + "/materiais/" + vidro)).andExpect(status().isNoContent());
+        performAdmin(mvc, get("/api/v1/pontos/" + ponto + "/materiais")).andExpect(jsonPath("$.totalElements").value(0));
+        performAdmin(mvc, delete("/api/v1/pontos/" + ponto + "/materiais/" + vidro))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("REGISTRO_NAO_ENCONTRADO"));
     }
@@ -127,7 +127,7 @@ class PontoMaterialIntegracaoTest {
 
         vincular(999999, vidro, "{}").andExpect(status().isNotFound());
         vincular(ponto, 999999, "{}").andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/pontos/999999/materiais")).andExpect(status().isNotFound());
+        performAdmin(mvc, get("/api/v1/pontos/999999/materiais")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -142,19 +142,19 @@ class PontoMaterialIntegracaoTest {
 
     private ResultActions vincular(long ponto, long material, String corpo)
             throws Exception {
-        return mvc.perform(put("/api/v1/pontos/" + ponto + "/materiais/" + material)
+        return performAdmin(mvc, put("/api/v1/pontos/" + ponto + "/materiais/" + material)
                 .contentType(MediaType.APPLICATION_JSON).content(corpo));
     }
 
     private long cadastrarPonto() throws Exception {
-        return idDe(mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(PONTO))
+        return idDe(performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(PONTO))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 
     private long cadastrarMaterial(String nome, String unidade, String orientacao) throws Exception {
         String corpo = "{\"nome\":\"" + nome + "\",\"unidade\":\"" + unidade + "\""
                 + (orientacao == null ? "" : ",\"orientacaoPreparo\":\"" + orientacao + "\"") + "}";
-        return idDe(mvc.perform(post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON).content(corpo))
+        return idDe(performAdmin(mvc, post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 

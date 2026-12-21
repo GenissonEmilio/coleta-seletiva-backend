@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotNull;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Dados para criar uma solicitação. O morador vem do contexto (X-Ator-Tipo e X-Ator-Id)")
+@Schema(description = "Dados para criar uma solicitação. O morador vem da conta autenticada pelo token Bearer")
 public record SolicitacaoRequest(
         @NotNull @Schema(description = "Endereço do próprio morador", example = "1") Long enderecoId,
         @NotNull @Schema(description = "Ponto ativo com recolhimento domiciliar", example = "1") Long pontoId,

@@ -1,6 +1,8 @@
-# Contrato proposto da API
+# Contrato da API
 
-**Convenções da API-03 (#6), sujeitas à revisão da equipe na PR; endpoints ainda em desenvolvimento.** As convenções de JSON, erros e paginação abaixo valem para todos os módulos. Os nomes de endpoints e ações do mapa continuam propostas da equipe, não imposições literais do PDF. O contrato é publicado em OpenAPI (springdoc, `/v3/api-docs` e `/swagger-ui.html`), gerado a partir dos controllers; cada módulo inclui seus exemplos.
+Contrato dos controllers e DTOs atuais. A especificação OpenAPI é disponibilizada em
+`/v3/api-docs`, no Swagger UI e em [openapi.yaml](openapi.yaml).
+A refatoração de autenticação e paginação acrescentou login Bearer e o retorno `Page` do Spring.
 
 ## Convenções
 
@@ -11,7 +13,7 @@
 - **Enums:** texto em maiúsculas sem acento, como `SOLICITADA`, `EM_RECOLHIMENTO` e `CONCLUIDA`. A interface exibe o texto com acento.
 - **Booleanos:** `true`/`false`. Campos nomeados em `camelCase`, sem acento.
 - **Campos opcionais ausentes:** enviados como `null` ou omitidos na entrada; na saída aparecem como `null`.
-- **Códigos HTTP:** `201` e `Location` na criação; `200` com a representação atualizada nas atualizações e ações (`204` só para `DELETE`); `400` entrada inválida; `404` registro inexistente; `409` conflito de regra, unicidade ou versão. Falha inesperada é `500` com mensagem genérica.
+- **Códigos HTTP:** `201` na criação (`Location` nos recursos de domínio); `200` com a representação atualizada nas atualizações e ações (`204` só para `DELETE`); `400` entrada inválida; `404` registro inexistente; `409` conflito de regra, unicidade ou versão. Falha inesperada é `500` com mensagem genérica.
 - **Referência a outro registro no corpo:** se o ID informado não existe, `404`; se existe mas é incompatível com a regra (ex.: material não aceito pelo ponto), `409`. Campo malformado ou ausente é `400`.
 - **Versão:** toda mutação de solicitação recebe `versao` no corpo; versão diferente da gravada retorna `409 CONFLITO_VERSAO`. A resposta de qualquer mutação devolve a nova `versao`.
 - **Períodos:** início inclusivo e fim exclusivo, em ISO 8601 com offset. Solicitações filtram pela data de criação; quantidades efetivas pela data de conclusão.
@@ -37,7 +39,8 @@ Todo erro tem o mesmo formato, e `errosCampos` é sempre uma lista (vazia quando
 | `ROTA_NAO_ENCONTRADA` | 404 | Caminho que não existe |
 | `METODO_NAO_PERMITIDO` | 405 | Verbo HTTP não aceito no caminho |
 | `TIPO_NAO_SUPORTADO` | 415 | Corpo que não é `application/json` |
-| `ACESSO_NEGADO` | 403 | Ator de demonstração ausente, desconhecido, inativo ou sem permissão para a operação |
+| `NAO_AUTENTICADO` | 401 | Credenciais inválidas, token ausente/expirado ou conta/vínculo inativo |
+| `ACESSO_NEGADO` | 403 | Usuário autenticado sem permissão para a operação |
 | `DUPLICIDADE` | 409 | E-mail, nome de material ou vínculo já existente |
 | `CONFLITO_VERSAO` | 409 | `versao` desatualizada ou escrita concorrente |
 | `TRANSICAO_INVALIDA` | 409 | Mudança de situação não permitida |
@@ -50,30 +53,30 @@ Mensagens de validação saem em português (locale `pt_BR`).
 
 ### Paginação
 
-- Parâmetros `page` (a partir de 0, padrão 0) e `size` (de 1 a 100, padrão 20). Valor fora do intervalo ou não numérico retorna `400 ENTRADA_INVALIDA`, apontando o campo `page` ou `size`; a API nunca corrige o valor em silêncio.
-- A ordem de cada listagem é fixa e definida pelo módulo (por exemplo, nome crescente; solicitações da mais recente para a mais antiga), sempre com o ID como desempate. O cliente não escolhe a ordenação nesta versão.
-- Envelope de resposta `PaginaResponse<T>`, igual em todas as listagens. Exemplo de página além do fim, com 45 registros e tamanho 20:
+Os controllers recebem `Pageable` com `@PageableDefault` e `@SortDefault`.
+`page` começa em 0, `size` tem padrão 20 e aceita valores de 1 a 100.
+Valores inválidos retornam 400. Services repassam o `Pageable` ao repository
+e usam `Page.map` para converter as entidades em DTOs. O banco filtra,
+ordena e seleciona a página.
 
-```json
-{
-  "content": [],
-  "page": 3,
-  "size": 20,
-  "totalElements": 45,
-  "totalPages": 3
-}
-```
+As respostas usam o formato `Page` do Spring. Os campos incluem
+`content`, `number`, `size`, `totalElements`, `totalPages`,
+`numberOfElements`, `first`, `last`, `empty`, `pageable` e `sort`.
+O antigo campo `page` da resposta passa a ser `number`.
 
-Página além do fim retorna `200` com `content` vazio.
+A ordenação default é nome sem diferenciar caixa e ID como desempate para
+cadastros. Solicitações usam `criadaEm DESC, id ASC`. Endereços usam ID.
+O parâmetro `sort` aceita os campos permitidos no respectivo controller.
+A listagem agregada de recolhimentos mantém a ordem fixa por material e unidade
+da query e responde 400 se receber `sort`.
 
 ### Organização das implementações comuns
 
-- `dto/common`: `PaginacaoRequest`, `PaginaResponse`, `ErroResponse` e `ErroCampoResponse`.
-- `services/paginacao`: `PaginacaoService`, usado pelos serviços dos módulos para criar o `Pageable` com ordenação estável.
-- `exception`: `CodigoErro`, `EntradaInvalidaException`, `RegraNegocioException`, `RecursoNaoEncontradoException` e `GlobalExceptionHandler`.
-- `config`: `OpenApiConfig`.
+`dto/common` contém `ErroResponse` e `ErroCampoResponse`.
+As páginas e os parâmetros de paginação usam os tipos do Spring.
+`SegurancaConfig` define a autorização das rotas, e `ContextoService`
+resolve os vínculos da identidade autenticada.
 
-Essa organização segue o [guia da equipe](GUIA_IMPLEMENTACAO.md#4-organização-do-código). Os nomes Java foram padronizados; os campos JSON de erros e paginação continuam os mesmos.
 
 ## Mapa de endpoints a desenvolver
 
@@ -114,7 +117,7 @@ Todos os caminhos abaixo usam o prefixo `/api/v1`. O catálogo administrativo in
 | Operação | Sucesso | Erros possíveis |
 | --- | --- | --- |
 | `POST /materiais` | `201` com `Location` e `MaterialResponse` | `400`, `409 DUPLICIDADE` |
-| `GET /materiais?ativo=&page=&size=` | `200`, `PaginaResponse<MaterialResponse>` | `400` |
+| `GET /materiais?ativo=&page=&size=` | `200`, `Page<MaterialResponse>` | `400` |
 | `GET /materiais/{id}` | `200`, inclusive se inativo | `400`, `404` |
 | `PUT /materiais/{id}` | `200`, sem alterar `ativo` | `400`, `404`, `409 DUPLICIDADE` |
 | `PATCH /materiais/{id}/situacao` | `200`, representação atualizada | `400`, `404` |
@@ -178,7 +181,7 @@ Todos os caminhos usam o prefixo `/api/v1`. Dados dos exemplos são fictícios. 
 | `GET /moradores/{id}` | `200` | `404` |
 | `PUT /moradores/{id}` | `200` | `400`, `404`, `409 DUPLICIDADE` |
 | `POST /moradores/{moradorId}/enderecos` | `201` com `Location` | `400`, `404` |
-| `GET /moradores/{moradorId}/enderecos?page=&size=` | `200` (`PaginaResponse`) | `400`, `404` |
+| `GET /moradores/{moradorId}/enderecos?page=&size=` | `200` (`Page do Spring`) | `400`, `404` |
 | `PUT /moradores/{moradorId}/enderecos/{enderecoId}` | `200` | `400`, `404` |
 
 **Regras do morador**
@@ -268,12 +271,12 @@ Location: http://localhost:8080/api/v1/moradores/1/enderecos/1
 {"content": [{"id": 1, "moradorId": 1, "logradouro": "Rua das Flores", "numero": "200", "semNumero": false,
               "bairro": "Centro", "municipio": "Cidade Teste", "uf": "SE", "cep": "49000000",
               "complemento": "Apto 2", "ativo": true}],
- "page": 0, "size": 1, "totalElements": 2, "totalPages": 2}
+ "number": 0, "size": 1, "totalElements": 2, "totalPages": 2}
 ```
 
 ## Proteção de cadastros e vínculos (API-14)
 
-`PATCH /api/v1/moradores/{id}/situacao` recebe `{"ativo":false}` para inativar e `{"ativo":true}` para reativar. O campo é obrigatório. O retorno é `200` com o morador atualizado. O contexto de demonstração rejeita moradores inativos em novas operações.
+`PATCH /api/v1/moradores/{id}/situacao` recebe `{"ativo":false}` para inativar e `{"ativo":true}` para reativar. O campo é obrigatório. O retorno é `200` com o morador atualizado. A autenticação rejeita contas vinculadas a moradores inativos.
 
 `PATCH /api/v1/pontos/{id}/situacao` bloqueia a inativação se o ponto tiver solicitações abertas. `DELETE /api/v1/pontos/{id}/materiais/{materialId}` bloqueia a remoção se uma solicitação aberta do ponto contiver aquele material. Estados abertos são `SOLICITADA`, `AGENDADA` e `EM_RECOLHIMENTO`. O bloqueio devolve `409 PONTO_COM_SOLICITACOES_ABERTAS` com o número de solicitações afetadas.
 
@@ -285,58 +288,52 @@ Todos os caminhos usam o prefixo `/api/v1`. Só leitura, sem dados de moradores 
 
 | Operação | Sucesso | Erros possíveis |
 | --- | --- | --- |
-| `GET /publico/pontos?nome=&municipio=&bairro=&materialId=&page=&size=` | `200`, `PaginaResponse<PontoPublicoResponse>` | `400` |
+| `GET /publico/pontos?nome=&municipio=&bairro=&materialId=&page=&size=` | `200`, `Page<PontoPublicoResponse>` | `400` |
 | `GET /publico/pontos/{id}` | `200`, `PontoPublicoDetalheResponse` | `404` (inexistente ou inativo) |
-| `GET /publico/materiais?page=&size=` | `200`, `PaginaResponse<MaterialResponse>` | `400` |
+| `GET /publico/materiais?page=&size=` | `200`, `Page<MaterialResponse>` | `400` |
 
 - Só pontos ativos. Filtros opcionais e combináveis, sem diferenciar maiúsculas: `nome` contém o texto; `municipio` e `bairro` são iguais ao texto; `materialId` exige que o ponto aceite o material e que ele esteja ativo.
 - Ordem por nome do ponto, com `id` como desempate. Um ponto com vários materiais aparece uma vez só (filtro por `EXISTS`, sem `JOIN`).
 - `recolhimentoDomiciliar: false` identifica o ponto que não faz coleta em casa; a criação da solicitação continua barrando esse ponto (`PontoService.buscarDisponivelParaSolicitacao`).
 - O detalhe traz os materiais ativos aceitos (mesmo formato de `GET /pontos/{id}/materiais`), ordenados por nome, sem paginação.
 
-## Operadores e contexto de demonstração (API-09)
+## Autenticação, roles e operadores
 
-Todos os caminhos usam o prefixo `/api/v1`. Decisões em [docs/documentos-issues/issue-api-09](documentos-issues/issue-api-09/Registro_de_decisoes.md).
+`POST /api/v1/auth/login` recebe `email` e `senha`. A resposta tem
+`token`, `tipo: "Bearer"`, `expiraEm` e o `contexto` do usuário.
+A duração do token é de uma hora. Envie `Authorization: Bearer <token>`
+nas rotas restritas. O servidor consulta usuário, role, atividade e vínculos
+no banco a cada requisição com token válido.
 
-**Seleção de ator (simulação, não autenticação).** O cliente informa o ator fictício em dois cabeçalhos:
+`POST /api/v1/auth/cadastro` cria morador e conta na mesma transação.
+Recebe `nome`, `email`, `senha` e `telefone` opcional e responde 201
+com o mesmo formato do login. Esse cadastro sempre usa a role MORADOR.
 
-| Cabeçalho | Valor |
+`POST /api/v1/usuarios` exige ADMINISTRADOR e recebe `email`, `senha`,
+`role` e o vínculo `moradorId` ou `operadorId` quando correspondente.
+A resposta inclui ID da conta, e-mail, role, IDs dos vínculos e atividade.
+Senhas usam BCrypt no banco e ficam fora das respostas.
+
+| Rotas | Perfis |
 | --- | --- |
-| `X-Ator-Tipo` | `MORADOR`, `OPERADOR` ou `ADMINISTRADOR` (sem diferenciar maiúsculas) |
-| `X-Ator-Id` | id do morador ou do operador; dispensado para `ADMINISTRADOR` |
+| Consulta pública, login, cadastro e documentação | Acesso público |
+| Materiais, pontos, vínculos, administração de operadores, usuários e indicadores | ADMINISTRADOR |
+| Consulta de um operador | ADMINISTRADOR ou o próprio OPERADOR |
+| Cadastro administrativo e inativação de morador | ADMINISTRADOR |
+| Consulta/edição de morador e gestão de endereços | ADMINISTRADOR ou o próprio MORADOR |
+| Criação e correção de solicitação | MORADOR |
+| Agendamento, recusa, início, conclusão e reagendamento | OPERADOR do ponto |
+| Cancelamento | MORADOR dono ou OPERADOR do ponto |
+| Consulta de solicitações | Escopo do usuário autenticado |
 
-O backend confere no banco se o ator existe e está ativo e carrega os pontos do operador. Ator ausente, de tipo inválido, inexistente ou inativo responde `403 ACESSO_NEGADO`. **Qualquer cliente pode enviar qualquer id: o id não prova identidade.** Não usar em produção; se houver login, a identidade passa a vir da autenticação.
+`GET /api/v1/contexto` devolve o perfil e os vínculos do token.
+O perfil `demo` pode criar contas fictícias com a senha de `DEMO_PASSWORD`;
+`GET /api/v1/demo/atores` fica restrito ao administrador.
 
-| Operação | Quem pode | Sucesso | Erros possíveis |
-| --- | --- | --- | --- |
-| `GET /contexto` | qualquer ator válido | `200`, `ContextoResponse` (tipo, id, nome, pontoIds) | `403` |
-| `POST /operadores` | administrador | `201` com `Location` | `400`, `403`, `409 DUPLICIDADE` |
-| `GET /operadores?page=&size=` | administrador | `200`, `PaginaResponse<OperadorResponse>` | `400`, `403` |
-| `GET /operadores/{id}` | administrador ou o próprio operador | `200`, com a lista `pontos` | `403`, `404` |
-| `PUT /operadores/{id}` | administrador | `200` | `400`, `403`, `404`, `409 DUPLICIDADE` |
-| `PUT /operadores/{id}/pontos/{pontoId}` | administrador | `201` ao criar, `200` se já existia | `403`, `404` |
-| `DELETE /operadores/{id}/pontos/{pontoId}` | administrador | `204` | `403`, `404` |
-| `GET /demo/atores` | só existe no perfil `demo` | `200`, lista de `ContextoResponse` | `404` fora do perfil |
-
-- `nome` e `email` obrigatórios; o e-mail é normalizado (minúsculo, sem espaços) e único entre operadores.
-- Repetir o vínculo nunca cria segunda linha. Operadores não são excluídos.
-- As demais rotas (moradores, materiais, pontos, consulta pública) ainda não exigem os cabeçalhos. As issues de solicitação usam `ContextoService.exigirOperadorDoPonto` e `exigirMoradorDono` para limitar o escopo.
-
-**Exemplo: operador do ponto A consultando outro operador**
-
-```http
-GET /api/v1/operadores/9
-X-Ator-Tipo: OPERADOR
-X-Ator-Id: 8
-
-403 Forbidden
-
-{"codigo": "ACESSO_NEGADO", "mensagem": "Operador só pode consultar os próprios dados.", "errosCampos": []}
-```
 
 ## Criação e correção de solicitação (API-10)
 
-Todos os caminhos usam o prefixo `/api/v1`. Só o morador cria e corrige: enviar `X-Ator-Tipo: MORADOR` e `X-Ator-Id` (ver [contexto de demonstração](#operadores-e-contexto-de-demonstração-api-09)). O morador vem do contexto; o corpo não tem `moradorId`. Decisões em [docs/documentos-issues/issue-api-10](documentos-issues/issue-api-10/Registro_de_decisoes.md).
+Todos os caminhos usam o prefixo `/api/v1`. Só o morador autenticado cria e corrige, usando token Bearer. O morador vem do contexto; o corpo não tem `moradorId`. Decisões em [docs/documentos-issues/issue-api-10](documentos-issues/issue-api-10/Registro_de_decisoes.md).
 
 | Operação | Sucesso | Erros possíveis |
 | --- | --- | --- |
@@ -375,8 +372,7 @@ Todos os caminhos usam o prefixo `/api/v1`. Só o morador cria e corrige: enviar
 
 ```http
 POST /api/v1/solicitacoes
-X-Ator-Tipo: MORADOR
-X-Ator-Id: 85
+Authorization: Bearer <token>
 
 {"enderecoId": 76, "pontoId": 103, "observacoes": "Portão azul",
  "itens": [{"materialId": 171, "quantidadeEstimada": 2.5}, {"materialId": 172, "quantidadeEstimada": 12}]}
@@ -410,11 +406,11 @@ Location: /api/v1/solicitacoes/29
 
 ## Consulta de solicitações (API-11)
 
-Todos os caminhos usam o prefixo `/api/v1` e exigem um ator do [contexto de demonstração](#operadores-e-contexto-de-demonstração-api-09). Decisões em [docs/documentos-issues/issue-api-11](documentos-issues/issue-api-11/Registro_de_decisoes.md).
+Todos os caminhos usam o prefixo `/api/v1` e exigem uma conta autenticada conforme [autenticação e roles](#autenticação-roles-e-operadores). Decisões em [docs/documentos-issues/issue-api-11](documentos-issues/issue-api-11/Registro_de_decisoes.md).
 
 | Operação | Sucesso | Erros possíveis |
 | --- | --- | --- |
-| `GET /solicitacoes?inicio=&fim=&situacao=&pontoId=&page=&size=` | `200`, `PaginaResponse<SolicitacaoResumoResponse>` | `400`, `403` |
+| `GET /solicitacoes?inicio=&fim=&situacao=&pontoId=&page=&size=` | `200`, `Page<SolicitacaoResumoResponse>` | `400`, `403` |
 | `GET /solicitacoes/{id}` | `200`, `SolicitacaoResponse` (o mesmo da criação) | `403`, `404` |
 | `GET /solicitacoes/{id}/historico` | `200`, lista de linhas do histórico | `403`, `404` |
 
@@ -426,7 +422,7 @@ Todos os caminhos usam o prefixo `/api/v1` e exigem um ator do [contexto de demo
 | `OPERADOR` | só as solicitações dos pontos aos quais está vinculado |
 | `ADMINISTRADOR` | todas |
 
-Detalhe ou histórico fora do contexto responde `404 REGISTRO_NAO_ENCONTRADO`, igual a um id que não existe: a resposta não revela nada da solicitação. Na lista, o que está fora do contexto não aparece (operador filtrando por ponto que não é dele recebe lista vazia). Ator ausente ou desconhecido responde `403 ACESSO_NEGADO`.
+Detalhe ou histórico fora do contexto responde `404 REGISTRO_NAO_ENCONTRADO`, igual a um id que não existe: a resposta não revela nada da solicitação. Na lista, o que está fora do contexto não aparece (operador filtrando por ponto que não é dele recebe lista vazia). Token ausente, inválido ou conta indisponível responde `401 NAO_AUTENTICADO`. Falta de permissão de um usuário autenticado responde `403 ACESSO_NEGADO`.
 
 **Filtros da lista**, todos opcionais e combináveis:
 
@@ -444,8 +440,7 @@ Detalhe ou histórico fora do contexto responde `404 REGISTRO_NAO_ENCONTRADO`, i
 
 ```http
 GET /api/v1/solicitacoes/39
-X-Ator-Tipo: OPERADOR
-X-Ator-Id: 28
+Authorization: Bearer <token>
 
 404 Not Found
 
@@ -501,24 +496,27 @@ O tipo de ator sem permissão responde `403` e a solicitação inexistente ou fo
 
 ## Contexto e privacidade
 
-No protótipo sem login, documentar a seleção de ator fictício em perfil local. O backend resolve tipo de ator e vínculos; contexto deve limitar consultas do morador às próprias solicitações e do operador aos próprios pontos. Seleção livre de ator continua sendo simulação, não autenticação ou proteção para produção.
+A identidade vem do token validado. O contexto restringe as solicitações do
+morador aos seus registros e as do operador aos seus pontos.
+Os cabeçalhos `X-Ator-Tipo` e `X-Ator-Id` deixaram de selecionar o ator.
+Consultas públicas usam DTOs de pontos e materiais e preservam os dados pessoais
+dos moradores e operadores.
 
-Os endpoints públicos expõem pontos/materiais e orientações, sem nomes de moradores, endereços de atendimento, e-mails de moradores/operadores ou histórico pessoal. Dados de contato do ponto fazem parte da consulta do ponto. Se login for adotado futuramente, autenticar e autorizar de verdade cada operação restrita e testar cruzamento de pontos/usuários.
 
 ## Indicadores gerenciais (API-16)
 
-Envie `X-Ator-Tipo: ADMINISTRADOR` no contexto de demonstração. Os dois endpoints aceitam `inicio` inclusivo e `fim` exclusivo em ISO 8601 com offset. Cada limite é opcional e pode ser usado sozinho. Se ambos forem enviados, `fim` deve ser posterior a `inicio`. Período ou paginação inválidos retornam `400 ENTRADA_INVALIDA`. Contexto ausente ou sem permissão retorna `403 ACESSO_NEGADO`.
+Use token Bearer de uma conta com role ADMINISTRADOR. Os dois endpoints aceitam `inicio` inclusivo e `fim` exclusivo em ISO 8601 com offset. Cada limite é opcional e pode ser usado sozinho. Se ambos forem enviados, `fim` deve ser posterior a `inicio`. Período ou paginação inválidos retornam `400 ENTRADA_INVALIDA`. Sem autenticação a resposta é `401 NAO_AUTENTICADO`; perfil sem permissão recebe `403 ACESSO_NEGADO`.
 
 | Endpoint | Data do filtro | Resposta |
 | --- | --- | --- |
 | `GET /api/v1/indicadores/solicitacoes` | `criadaEm` | Seis linhas com `situacao` atual e `total`. Estados sem solicitações têm total zero. |
-| `GET /api/v1/indicadores/recolhimentos` | `concluidaEm` | `PaginaResponse` de grupos por material e unidade copiada, ordenados pelo nome, ID e unidade. `totalElements` conta os grupos. |
+| `GET /api/v1/indicadores/recolhimentos` | `concluidaEm` | `Page do Spring` de grupos por material e unidade copiada, ordenados pelo nome, ID e unidade. `totalElements` conta os grupos. |
 
 O recolhimento soma os efetivos preenchidos em solicitações `CONCLUIDA` com data de conclusão. Um zero registrado participa do seu grupo. A resposta identifica o material pelo ID e pelo nome cadastrado e usa a unidade preservada no item. Assim, o mesmo material pode aparecer em linhas distintas para KG e LITRO. Os resultados trazem dados agregados. Um intervalo sem recolhimentos devolve `content: []` e `totalElements: 0`.
 
 ```http
 GET /api/v1/indicadores/recolhimentos?inicio=2026-11-01T03:00:00Z&fim=2026-12-01T03:00:00Z&page=0&size=20
-X-Ator-Tipo: ADMINISTRADOR
+Authorization: Bearer <token>
 ```
 
 ```json
@@ -527,7 +525,7 @@ X-Ator-Tipo: ADMINISTRADOR
     {"materialId": 1, "nomeMaterial": "Vidro", "unidade": "KG", "quantidadeEfetiva": 5.75},
     {"materialId": 1, "nomeMaterial": "Vidro", "unidade": "LITRO", "quantidadeEfetiva": 1.125}
   ],
-  "page": 0,
+  "number": 0,
   "size": 20,
   "totalElements": 2,
   "totalPages": 1

@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class ConsultaPublicaIntegracaoTest {
+class ConsultaPublicaIntegracaoTest extends AutenticacaoTesteSupport {
 
     @Autowired
     MockMvc mvc;
@@ -46,7 +46,7 @@ class ConsultaPublicaIntegracaoTest {
         vincular(soPapel, papel);
         inativarPonto(inativoComVidro);
 
-        mvc.perform(get("/api/v1/publico/pontos").param("materialId", String.valueOf(vidro)))
+        performAdmin(mvc, get("/api/v1/publico/pontos").param("materialId", String.valueOf(vidro)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(comVidro));
@@ -62,7 +62,7 @@ class ConsultaPublicaIntegracaoTest {
         vincular(outroBairro, vidro);
         vincular(outraCidade, vidro);
 
-        mvc.perform(get("/api/v1/publico/pontos").param("municipio", "cidade teste").param("bairro", " CENTRO ")
+        performAdmin(mvc, get("/api/v1/publico/pontos").param("municipio", "cidade teste").param("bairro", " CENTRO ")
                         .param("materialId", String.valueOf(vidro)).param("nome", "eco"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
@@ -83,7 +83,7 @@ class ConsultaPublicaIntegracaoTest {
 
         List<Long> vistos = new ArrayList<>();
         for (int page = 0; page < 3; page++) {
-            String json = mvc.perform(get("/api/v1/publico/pontos").param("page", String.valueOf(page))
+            String json = performAdmin(mvc, get("/api/v1/publico/pontos").param("page", String.valueOf(page))
                             .param("size", "1"))
                     .andExpect(jsonPath("$.totalElements").value(3))
                     .andReturn().getResponse().getContentAsString();
@@ -91,10 +91,10 @@ class ConsultaPublicaIntegracaoTest {
         }
         assertThat(vistos).containsExactlyElementsOf(cadastrados);
 
-        mvc.perform(get("/api/v1/publico/pontos").param("size", "100"))
+        performAdmin(mvc, get("/api/v1/publico/pontos").param("size", "100"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(3));
-        mvc.perform(get("/api/v1/publico/pontos").param("size", "101"))
+        performAdmin(mvc, get("/api/v1/publico/pontos").param("size", "101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errosCampos[0].campo").value("size"));
     }
@@ -106,10 +106,10 @@ class ConsultaPublicaIntegracaoTest {
         long ponto = cadastrarPonto("Ecoponto Centro", "Cidade Teste", "Centro", false);
         vincular(ponto, vidro);
         vincular(ponto, papel);
-        mvc.perform(patch("/api/v1/materiais/" + papel + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/materiais/" + papel + "/situacao").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ativo\":false}")).andExpect(status().isOk());
 
-        mvc.perform(get("/api/v1/publico/pontos/" + ponto))
+        performAdmin(mvc, get("/api/v1/publico/pontos/" + ponto))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ponto.recolhimentoDomiciliar").value(false))
                 .andExpect(jsonPath("$.ponto.contato").value("ecoponto@exemplo.org"))
@@ -125,7 +125,7 @@ class ConsultaPublicaIntegracaoTest {
         long ponto = cadastrarPonto("Ecoponto Fechado", "Cidade Teste", "Centro", true);
         inativarPonto(ponto);
 
-        mvc.perform(get("/api/v1/publico/pontos/" + ponto))
+        performAdmin(mvc, get("/api/v1/publico/pontos/" + ponto))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("REGISTRO_NAO_ENCONTRADO"));
     }
@@ -135,12 +135,12 @@ class ConsultaPublicaIntegracaoTest {
         long vidro = cadastrarMaterial("Vidro");
         long ponto = cadastrarPonto("Ecoponto Centro", "Cidade Teste", "Centro", true);
         vincular(ponto, vidro);
-        mvc.perform(post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, post("/api/v1/moradores").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"Maria Ficticia\",\"email\":\"maria@exemplo.com\"}"))
                 .andExpect(status().isCreated());
 
         for (String caminho : List.of("/api/v1/publico/pontos", "/api/v1/publico/pontos/" + ponto)) {
-            mvc.perform(get(caminho))
+            performAdmin(mvc, get(caminho))
                     .andExpect(status().isOk())
                     .andExpect(content().string(not(containsString("maria@exemplo.com"))))
                     .andExpect(content().string(not(containsString("Maria Ficticia"))))
@@ -152,10 +152,10 @@ class ConsultaPublicaIntegracaoTest {
     void listaPublicaDeMateriaisTrazSoOsAtivos() throws Exception {
         cadastrarMaterial("Vidro");
         long papel = cadastrarMaterial("Papel");
-        mvc.perform(patch("/api/v1/materiais/" + papel + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/materiais/" + papel + "/situacao").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ativo\":false}")).andExpect(status().isOk());
 
-        mvc.perform(get("/api/v1/publico/materiais"))
+        performAdmin(mvc, get("/api/v1/publico/materiais"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].nome", containsInAnyOrder("Vidro")));
     }
@@ -166,23 +166,23 @@ class ConsultaPublicaIntegracaoTest {
                 + "\"bairro\":\"" + bairro + "\",\"municipio\":\"" + municipio + "\",\"uf\":\"SE\","
                 + "\"cep\":\"49000000\",\"contato\":\"ecoponto@exemplo.org\","
                 + "\"horarios\":\"Seg a sex, 8h às 17h\",\"recolhimentoDomiciliar\":" + domiciliar + "}";
-        return idDe(mvc.perform(post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(corpo))
+        return idDe(performAdmin(mvc, post("/api/v1/pontos").contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 
     private long cadastrarMaterial(String nome) throws Exception {
         String corpo = "{\"nome\":\"" + nome + "\",\"unidade\":\"KG\",\"orientacaoPreparo\":\"Lavar\"}";
-        return idDe(mvc.perform(post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON).content(corpo))
+        return idDe(performAdmin(mvc, post("/api/v1/materiais").contentType(MediaType.APPLICATION_JSON).content(corpo))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 
     private void vincular(long ponto, long material) throws Exception {
-        mvc.perform(put("/api/v1/pontos/" + ponto + "/materiais/" + material)
+        performAdmin(mvc, put("/api/v1/pontos/" + ponto + "/materiais/" + material)
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isCreated());
     }
 
     private void inativarPonto(long ponto) throws Exception {
-        mvc.perform(patch("/api/v1/pontos/" + ponto + "/situacao").contentType(MediaType.APPLICATION_JSON)
+        performAdmin(mvc, patch("/api/v1/pontos/" + ponto + "/situacao").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ativo\":false}")).andExpect(status().isOk());
     }
 

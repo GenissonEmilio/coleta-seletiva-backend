@@ -22,7 +22,6 @@ import br.edu.ifs.web1.coletaseletiva.exception.CodigoErro;
 import br.edu.ifs.web1.coletaseletiva.exception.RegraNegocioException;
 import br.edu.ifs.web1.coletaseletiva.model.UnidadeMaterial;
 import br.edu.ifs.web1.coletaseletiva.repository.MaterialRepository;
-import br.edu.ifs.web1.coletaseletiva.services.paginacao.PaginacaoService;
 
 @ExtendWith(MockitoExtension.class)
 class MaterialServiceTest {
@@ -30,8 +29,6 @@ class MaterialServiceTest {
     @Mock
     MaterialRepository materialRepository;
 
-    @Mock
-    PaginacaoService paginacaoService;
 
     @InjectMocks
     MaterialService service;

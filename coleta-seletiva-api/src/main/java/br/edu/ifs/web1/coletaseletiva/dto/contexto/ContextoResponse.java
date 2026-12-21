@@ -6,7 +6,7 @@ import br.edu.ifs.web1.coletaseletiva.services.contexto.TipoAtor;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Ator de demonstração resolvido pelo backend. Simulação, não autenticação")
+@Schema(description = "Perfil e vínculos da conta autenticada, resolvidos pelo backend")
 public record ContextoResponse(
         @Schema(example = "OPERADOR") TipoAtor tipo,
         @Schema(description = "Nulo para o administrador", example = "1") Long id,

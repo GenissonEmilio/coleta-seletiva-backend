@@ -8,7 +8,7 @@ A criação e a correção da API-10 usam a trava compartilhada na linha do pont
 
 ## Validação
 
-Foram executados 55 testes locais com PostgreSQL 17 descartável, usando o executor codex-build e o Maven Wrapper.
+Foram executados 55 testes locais com PostgreSQL 17 descartável, usando um executor com limite de memória e o Maven Wrapper.
 
 ~~~bash
 sh ./mvnw -B -ntp -T 1 test -Dtest=SolicitacaoTransacaoIntegracaoTest,SolicitacaoIntegracaoTest,PontoServiceTest,PontoMaterialIntegracaoTest,PontoIntegracaoTest -DforkCount=1 -DreuseForks=true
